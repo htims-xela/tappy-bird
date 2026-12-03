@@ -1,0 +1,16 @@
+name = "tappy-bird-scores"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tappy-bird-scores"
+database_id = "3889a17d-4926-4f63-b7c4-2e87f9663582"
+
+[vars]
+# Pages that may submit scores. Local testing origins are added in .dev.vars.
+ALLOWED_ORIGINS = "https://htims-xela.github.io"
+
+# Secrets (set with `npx wrangler secret put NAME`, never committed):
+#   ADMIN_KEY  - key for the private /admin page
+#   IP_SALT    - salt for the daily-rotating IP hash used in rate limiting
