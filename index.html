@@ -612,8 +612,8 @@ async function submitName(){
     store.set('tb_name',name);
     $('nameForm').classList.add('hidden'); renderScores($('infList'),j.top,name,j.rank); $('infList').classList.remove('hidden');
     const note=$('infNote'); note.className='note';
-    note.textContent=j.keptPrevious?`${name} already has a better score on the board (#${j.rank}).`:(j.rank&&j.rank<=20?`You're #${j.rank}!`:'Score saved.');
-    if(!j.keptPrevious&&j.rank&&j.rank<=3) SFX.clear();
+    note.textContent=j.rank&&j.rank<=20?`You're #${j.rank}!`:'Score saved.';
+    if(j.rank&&j.rank<=3) SFX.clear();
   }catch(e){
     nn.className='note err'; nn.textContent=e.message;
     if(e.field!=='name'){ $('nameForm').classList.add('hidden'); const note=$('infNote'); note.className='note err'; note.textContent=e.message; }

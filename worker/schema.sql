@@ -10,17 +10,17 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_ip ON sessions (ip_hash, started_at);
 
--- Best score per name (name_key = lower-cased name), so one player can't fill the board.
+-- One row per accepted run; a player may hold several spots.
 CREATE TABLE IF NOT EXISTS scores (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   name        TEXT    NOT NULL,
-  name_key    TEXT    NOT NULL UNIQUE,
+  name_key    TEXT    NOT NULL,
   score       INTEGER NOT NULL,
   duration_ms INTEGER NOT NULL,
   created_at  INTEGER NOT NULL,
   ip_hash     TEXT    NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_scores_rank ON scores (score DESC, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_scores_rank ON scores (score DESC, created_at ASC, id ASC);
 
 -- Submission log for rate limiting.
 CREATE TABLE IF NOT EXISTS submits (

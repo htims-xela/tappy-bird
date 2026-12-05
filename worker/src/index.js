@@ -96,7 +96,7 @@ class HttpError extends Error { constructor(status, msg) { super(msg); this.stat
 
 async function topScores(env, n = TOP_N) {
   const { results } = await env.DB.prepare(
-    "SELECT name, score, created_at FROM scores ORDER BY score DESC, created_at ASC LIMIT ?"
+    "SELECT name, score, created_at FROM scores ORDER BY score DESC, created_at ASC, id ASC LIMIT ?"
   ).bind(n).all();
   return results.map((r, i) => ({ rank: i + 1, name: r.name, score: r.score, at: r.created_at }));
 }
@@ -165,27 +165,19 @@ async function submitScore(req, env, cors) {
   const problem = validateRun(body, now - sess.started_at);
   if (problem) return json({ error: problem }, 400, cors);
 
-  // keep each name's best score only
-  await env.DB.prepare(
-    `INSERT INTO scores (name, name_key, score, duration_ms, created_at, ip_hash) VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT(name_key) DO UPDATE SET name = excluded.name, score = excluded.score,
-       duration_ms = excluded.duration_ms, created_at = excluded.created_at, ip_hash = excluded.ip_hash
-     WHERE excluded.score > scores.score`
-  ).bind(nm.name, nm.key, body.score, Math.round(body.duration), now, ih).run();
+  // every accepted run is its own entry, so one player can hold several spots
+  const ins = await env.DB.prepare(
+    "INSERT INTO scores (name, name_key, score, duration_ms, created_at, ip_hash) VALUES (?, ?, ?, ?, ?, ?) RETURNING id"
+  ).bind(nm.name, nm.key, body.score, Math.round(body.duration), now, ih).first();
 
   await env.DB.prepare(
-    "DELETE FROM scores WHERE id NOT IN (SELECT id FROM scores ORDER BY score DESC, created_at ASC LIMIT ?)"
+    "DELETE FROM scores WHERE id NOT IN (SELECT id FROM scores ORDER BY score DESC, created_at ASC, id ASC LIMIT ?)"
   ).bind(KEEP_ROWS).run();
 
-  const mine = await env.DB.prepare("SELECT score, created_at FROM scores WHERE name_key = ?").bind(nm.key).first();
-  let rank = null, kept = false;
-  if (mine) {
-    kept = mine.score > body.score;   // an earlier, better score under this name stays
-    const r = await env.DB.prepare(
-      "SELECT COUNT(*) + 1 AS r FROM scores WHERE score > ? OR (score = ? AND created_at < ?)"
-    ).bind(mine.score, mine.score, mine.created_at).first();
-    rank = r.r;
-  }
+  const r = await env.DB.prepare(
+    "SELECT COUNT(*) + 1 AS r FROM scores WHERE score > ? OR (score = ? AND (created_at < ? OR (created_at = ? AND id < ?)))"
+  ).bind(body.score, body.score, now, now, ins.id).first();
+  const rank = r.r, kept = false;
   return json({ ok: true, rank, keptPrevious: kept, top: await topScores(env) }, 200, cors);
 }
 
@@ -203,7 +195,7 @@ async function admin(req, env, url) {
   if (!(await adminAuthorized(req, env))) return json({ error: "Unauthorized." }, 401, noStore);
   if (url.pathname === "/api/admin/scores" && req.method === "GET") {
     const { results } = await env.DB.prepare(
-      "SELECT id, name, score, duration_ms, created_at FROM scores ORDER BY score DESC, created_at ASC LIMIT 200"
+      "SELECT id, name, score, duration_ms, created_at FROM scores ORDER BY score DESC, created_at ASC, id ASC LIMIT 200"
     ).all();
     return json({ scores: results }, 200, noStore);
   }

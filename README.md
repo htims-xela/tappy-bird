@@ -23,7 +23,7 @@ Deployed to `https://tappy-bird-scores.terra-kendama.workers.dev`.
 - `GET /api/scores` returns the top 20.
 - `/admin` is a private page for deleting entries; it needs the `ADMIN_KEY` secret.
 
-Names: 1–40 letters/numbers (single spaces allowed), checked against a profanity filter and reserved names. One entry per name — the best score is kept.
+Names: 1–40 letters/numbers (single spaces allowed), checked against a profanity filter and reserved names. A player can hold several spots on the board.
 
 ### Deploying the worker
 
