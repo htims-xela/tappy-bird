@@ -42,7 +42,8 @@
     text-align:center;box-shadow:0 8px 0 var(--brown)}
   .card h1{margin:0;font-size:46px;line-height:.95;font-weight:900;letter-spacing:.01em}
   .card h1 span{color:var(--tan)}
-  .card h3{margin:0 0 4px;font-size:32px;font-weight:900}
+  .card h3{margin:0 0 4px;font-size:32px;line-height:1.15;font-weight:900}
+  #infTitle{text-wrap:balance}
   .card p{margin:8px 0;font-size:15px;line-height:1.4}
   .tag{font-size:12px!important;font-weight:800;letter-spacing:.14em;text-transform:uppercase;opacity:.6}
   .btn{display:block;width:100%;margin:12px 0 0;padding:13px 16px;border-radius:14px;border:2.5px solid var(--brown);
@@ -840,6 +841,15 @@ const FAIL_TEXT={
   early:['Too early!','Wait for the ring to meet the circle.'], late:['Too late!','The ken got away.'],
   birdEarly:['Too early!','The bird needs precision.'], birdLate:['Missed the bird!','So close. The tama bounced off.']
 };
+// Infinite Tap game-over headlines: one at random, never the same twice in a row. "Takuya who?" takes more than 100 taps.
+const INF_FAILS=['Strung out!','The sesh is over 😞','Do better','Not laced','The camera wasn\'t recording, try again','Knotted up','Memory card full',
+  'All my homies hate string tangle','Have you tried not missing?','Not honed','Maybe try a different ken?','Have you considered taking up yoyo?'];
+let lastInfFail='';
+function infFailText(score){
+  const pool=[FAIL_TEXT[failReason][0],...INF_FAILS]; if(score>100) pool.push('Takuya who?');
+  const pick=pool.filter(x=>x!==lastInfFail);
+  return lastInfFail=pick[Math.floor(Math.random()*pick.length)];
+}
 function showFail(){
   if(mode==='infinite'){ showInfOver(); return; }
   state='over'; const [t,d]=FAIL_TEXT[failReason]||['Oops!',''];
@@ -874,10 +884,10 @@ async function showBoard(l){
 }
 const NAME_RE=/^[A-Za-z0-9]+( [A-Za-z0-9]+)*$/;
 async function showInfOver(){
-  state='over'; const r=run, score=taps, [t]=FAIL_TEXT[failReason]||['Oops!'];
+  state='over'; const r=run, score=taps;
   const bestNow=Math.max(infBest(),score); store.set(infKey(inf),bestNow);
   $('infTag').textContent=inf.id==='infinite'?'infinite tap':`infinite tap · ${inf.name}`;
-  $('infTitle').textContent=t; $('infScore').textContent=score;
+  $('infTitle').textContent=infFailText(score); $('infScore').textContent=score;
   $('infBest').textContent=`${score===1?'tap':'taps'} · your best ${bestNow}`;
   const form=$('nameForm'), list=$('infList'), note=$('infNote');
   form.classList.add('hidden'); list.classList.add('hidden'); note.className='note'; note.textContent=score?'Checking the high-score board…':'';
