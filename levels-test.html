@@ -341,10 +341,10 @@ const wrap=(v,span)=>((v%span)+span)%span;
 // The tunnel is a chain of control points {x, c (centre y), h (height)} in world x, eased between with a
 // cosine curve. Walls are pre-rendered in CW-wide chunks of tangled kendamas (each chunk's strings
 // spill into a padding margin, so neighbouring chunks overlap without a visible seam).
-const TUN_CW=320, TUN_PAD=130;
-// Wall kendamas share the player's scale: a ken is 74.6 units * KS 0.8 ≈ 60 world units (~17 cm),
-// so ~3.5 cm per unit and a ~60 cm string is ~210 units of path.
-const TUN_STR_LEN=210, TUN_KEN_REACH=34;
+const TUN_CW=320, TUN_PAD=200;
+// Wall kendamas share the player's scale (a ken is ~60 world units). Their strings are deliberately
+// far longer than a real one (~800 units vs ~210 for 60 cm) so a few of them fill a whole wall.
+const TUN_STR_LEN=820, TUN_KEN_REACH=34;
 let tun=null;
 function tunReset(){
   const c=GY*0.44; tun={pts:[],chunks:new Map(),dir:Math.random()<0.5?1:-1};
@@ -384,11 +384,16 @@ function wallKendama(g,R,top,x0,xmin,xmax,Y0){
   // ken: anywhere in the wall, at least a ken's reach from the edge
   const kx=x0+R()*TUN_CW, e0=inner(kx,TUN_KEN_REACH), ky=lerp(e0,far,Math.pow(R(),1.2)*0.9);   // a little biased toward the edge
   const ka=R()*Math.PI*2, [hx,hy]=kenPt(KEN_SHAPE.hole[0],KEN_SHAPE.hole[1],kx,ky,ka,KS);
-  // string: a smooth walk with slowly changing curvature, so it reads as string, not hair
-  let x=hx, y=hy, a=R()*Math.PI*2, cur=(R()-.5)*0.08; const pts=[[x,y]], len=TUN_STR_LEN*rand(0.9,1.1), step=7;
+  // string: a long smooth walk with slowly changing curvature, so it reads as string, not hair. A gentle
+  // pull back toward the tunnel edge when it wanders deep keeps the edges well filled, and each string
+  // may overshoot the edge by its own small amount, so the edge stays uneven.
+  let x=hx, y=hy, a=R()*Math.PI*2, cur=(R()-.5)*0.08; const pts=[[x,y]], len=TUN_STR_LEN*rand(0.75,1.25), step=7, poke=3+R()*6;
+  const toEdge=top?Math.PI/2:-Math.PI/2;
   for(let s=0;s<len;s+=step){
-    cur=clamp(cur+(R()-.5)*0.05,-0.11,0.11); a+=cur;
-    let nx=x+Math.cos(a)*step, ny=y+Math.sin(a)*step; const lim=inner(nx,-3);
+    const depth=top?inner(x,0)-y:y-inner(x,0);
+    let d=toEdge-a; d=Math.atan2(Math.sin(d),Math.cos(d));
+    cur=clamp(cur+(R()-.5)*0.05+clamp(d,-1,1)*0.004*clamp((depth-60)/200,0,1),-0.11,0.11); a+=cur;
+    let nx=x+Math.cos(a)*step, ny=y+Math.sin(a)*step; const lim=inner(nx,-poke);
     if(top?ny>lim:ny<lim){ a=-a; ny=lim; }
     if(top?ny<far-30:ny>far+30){ a=-a; }
     if(nx<xmin||nx>xmax){ a=Math.PI-a; nx=clamp(nx,xmin,xmax); }
@@ -409,18 +414,14 @@ function tunChunk(k){
   const cnv=document.createElement('canvas'); cnv.width=Math.ceil(W*K*DPR); cnv.height=Math.ceil(H*K*DPR);
   const g=cnv.getContext('2d'); g.scale(K*DPR,K*DPR); g.translate(TUN_PAD-x0,-Y0);
   const R=mulberry(k*7919+13), xmin=x0-TUN_PAD+40, xmax=x1+TUN_PAD-40;
-  // faint body set back from the edge, so the walls read as solid without a crisp outline
+  // no shading: the walls are drawn only by the strings, kens and tamas
   const xs=[]; for(let x=x0;x<=x1+6;x+=6) xs.push(x);
   const ed=xs.map(x=>tunAt(x));
-  g.save(); g.beginPath(); g.rect(x0,Y0,TUN_CW,H); g.clip(); g.fillStyle='rgba(108,88,76,0.13)';
-  g.beginPath(); g.moveTo(xs[0],Y0); xs.forEach((x,i)=>g.lineTo(x,ed[i][0]-6)); g.lineTo(xs[xs.length-1],Y0); g.closePath(); g.fill();
-  g.beginPath(); g.moveTo(xs[0],GY+30); xs.forEach((x,i)=>g.lineTo(x,ed[i][1]+6)); g.lineTo(xs[xs.length-1],GY+30); g.closePath(); g.fill();
-  g.restore();
   g.lineCap='round'; g.lineJoin='round';
   // a tangle of whole kendamas in each wall; deeper walls hold more of them
   for(const top of [true,false]){
     let area=0; for(let i=0;i<xs.length-1;i++) area+=6*(top?ed[i][0]-Y0:GY-ed[i][1]);
-    const n=Math.round(clamp(area/5500,6,20));
+    const n=Math.round(clamp(area/9000,3,12));
     for(let i=0;i<n;i++) wallKendama(g,R,top,x0,xmin,xmax,Y0);
   }
   return {cnv,x:x0-TUN_PAD,y:Y0};
