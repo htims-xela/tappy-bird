@@ -339,20 +339,32 @@ const wrap=(v,span)=>((v%span)+span)%span;
 
 // ---------------- 1. String Tunnel: one continuous winding tunnel of tangled string (no pillars)
 // The tunnel is a chain of control points {x, c (centre y), h (height)} in world x, eased between with a
-// cosine curve. Walls are pre-rendered in CW-wide chunks of randomly angled strands (each chunk's strands
+// cosine curve. Walls are pre-rendered in CW-wide chunks of tangled kendamas (each chunk's strings
 // spill into a padding margin, so neighbouring chunks overlap without a visible seam).
-const TUN_CW=320, TUN_PAD=34;
+const TUN_CW=320, TUN_PAD=130;
+// Wall kendamas share the player's scale: a ken is 74.6 units * KS 0.8 ≈ 60 world units (~17 cm),
+// so ~3.5 cm per unit and a ~60 cm string is ~210 units of path.
+const TUN_STR_LEN=210, TUN_KEN_REACH=34;
 let tun=null;
 function tunReset(){
-  const c=GY*0.44; tun={pts:[],chunks:new Map(),lastC:c,nextX:900};
+  const c=GY*0.44; tun={pts:[],chunks:new Map(),dir:Math.random()<0.5?1:-1};
   for(let x=-800;x<=700;x+=250) tun.pts.push({x,c,h:310});
 }
+// New bends mostly alternate up/down (big swings), and each bend gets its own height (the tunnel
+// widens and pinches). The gap between bends is stretched when needed so the edge never climbs
+// faster than ~360 units/s, which tapping can still follow.
 function tunSpawn(){
-  while(tun.nextX<dist+VW+900){
-    const h=D.gap; tun.lastC=clamp(tun.lastC+rand(-D.shift,D.shift),50+h/2,GY-40-h/2);
-    tun.pts.push({x:tun.nextX,c:tun.lastC,h}); tun.nextX+=D.spacing*rand(0.85,1.15);
+  let last=tun.pts[tun.pts.length-1];
+  while(last.x<dist+VW+900){
+    const h=Math.max(150,D.gap*rand(0.72,1.4)), lo=50+h/2, hi=GY-40-h/2;
+    if(Math.random()<0.75) tun.dir*=-1;
+    let c=last.c+tun.dir*D.shift*rand(0.5,1);
+    if(c<lo||c>hi){ c=clamp(c,lo,hi); tun.dir*=-1; }
+    const rise=Math.abs(c-last.c)+Math.abs(h-last.h)/2;
+    const dx=Math.max(D.spacing*rand(0.9,1.15),1.57*rise*D.speed/360);
+    last={x:last.x+dx,c,h}; tun.pts.push(last);
   }
-  while(tun.pts.length>4&&tun.pts[2].x<dist-PX-TUN_CW-400) tun.pts.shift();
+  while(tun.pts.length>4&&tun.pts[2].x<dist-PX-TUN_CW-TUN_PAD-300) tun.pts.shift();
   for(const k of tun.chunks.keys()) if((k+1)*TUN_CW+TUN_PAD<dist-PX-100) tun.chunks.delete(k);
 }
 let _ti=0;
@@ -363,55 +375,53 @@ function tunAt(x){ // -> [top, bottom] of the open space at world x
   const a=p[_ti], b=p[_ti+1]; const u=clamp((x-a.x)/(b.x-a.x),0,1), e=(1-Math.cos(Math.PI*u))/2;
   const c=lerp(a.c,b.c,e), h=lerp(a.h,b.h,e); return [c-h/2,c+h/2];
 }
-// a strand of string as a curvy random walk: any starting angle, wandering heading, bounces off the
-// tunnel edge (may poke up to 3 units past it, so the edge stays ragged) and stays inside this chunk's canvas
-function scribble(g,R,x,y,len,top,xmin,xmax){
-  let a=R()*Math.PI*2, cur=0; const turn=0.12+R()*0.5, pts=[[x,y]];
-  for(let s=0;s<len;s+=6){
-    cur=clamp(cur+(R()-.5)*0.3,-turn,turn); a+=cur;
-    let nx=x+Math.cos(a)*6, ny=y+Math.sin(a)*6; const [t,b]=tunAt(nx);
-    if(top?ny>t+3:ny<b-3){ a=-a; ny=top?Math.min(ny,t+3):Math.max(ny,b-3); }
+// One kendama caught in the wall: a ~60 cm string as a gently curving walk from the ken's string hole
+// to a tama. The string bounces off the tunnel edge (it may poke up to 3 units past it, so the edge
+// stays ragged); the ken and tama themselves sit fully inside the wall.
+function wallKendama(g,R,top,x0,xmin,xmax,Y0){
+  const dir=top?-1:1, inner=(x,m)=>{ const [t,b]=tunAt(x); return top?t-m:b+m; };
+  const far=top?Y0+10:GY+10;
+  // ken: anywhere in the wall, at least a ken's reach from the edge
+  const kx=x0+R()*TUN_CW, e0=inner(kx,TUN_KEN_REACH), ky=lerp(e0,far,Math.pow(R(),1.2)*0.9);   // a little biased toward the edge
+  const ka=R()*Math.PI*2, [hx,hy]=kenPt(KEN_SHAPE.hole[0],KEN_SHAPE.hole[1],kx,ky,ka,KS);
+  // string: a smooth walk with slowly changing curvature, so it reads as string, not hair
+  let x=hx, y=hy, a=R()*Math.PI*2, cur=(R()-.5)*0.08; const pts=[[x,y]], len=TUN_STR_LEN*rand(0.9,1.1), step=7;
+  for(let s=0;s<len;s+=step){
+    cur=clamp(cur+(R()-.5)*0.05,-0.11,0.11); a+=cur;
+    let nx=x+Math.cos(a)*step, ny=y+Math.sin(a)*step; const lim=inner(nx,-3);
+    if(top?ny>lim:ny<lim){ a=-a; ny=lim; }
+    if(top?ny<far-30:ny>far+30){ a=-a; }
     if(nx<xmin||nx>xmax){ a=Math.PI-a; nx=clamp(nx,xmin,xmax); }
     x=nx; y=ny; pts.push([x,y]);
   }
-  g.beginPath(); smoothPath(g,pts); g.stroke();
-  return pts;
+  // tama at the far end, pushed back inside the wall if the string ended at the edge
+  const lim=inner(x,TAMA_R+3); const tx=x, ty=top?Math.min(y,lim):Math.max(y,lim);
+  if(ty!==y) pts.push([tx,ty]);
+  g.strokeStyle=R()<0.8?COL.brown:COL.stripe; g.lineWidth=1.5; g.globalAlpha=0.9; g.beginPath(); smoothPath(g,pts); g.stroke();
+  if(R()<0.35){ g.strokeStyle=COL.white; g.lineWidth=0.5; g.globalAlpha=0.45; g.beginPath(); smoothPath(g,pts.map(p=>[p[0]+0.5,p[1]-0.4])); g.stroke(); }
+  g.globalAlpha=1;
+  // slightly faded so the player's own ken stands out against the wall
+  drawTama(g,tx,ty,TAMA_R,R()*Math.PI*2,K,1.3,0.85);
+  drawKen(g,kx,ky,ka,KS,K,1.3,0.8);
 }
-const TUN_COLS=[COL.brown,COL.brown,COL.brown,COL.brown,COL.tan,COL.tan,COL.sageDeep];
 function tunChunk(k){
   const x0=k*TUN_CW, x1=x0+TUN_CW, W=TUN_CW+TUN_PAD*2, Y0=-40, H=GY+30-Y0;
   const cnv=document.createElement('canvas'); cnv.width=Math.ceil(W*K*DPR); cnv.height=Math.ceil(H*K*DPR);
   const g=cnv.getContext('2d'); g.scale(K*DPR,K*DPR); g.translate(TUN_PAD-x0,-Y0);
-  const R=mulberry(k*7919+13), xmin=x0-TUN_PAD+3, xmax=x1+TUN_PAD-3;
+  const R=mulberry(k*7919+13), xmin=x0-TUN_PAD+40, xmax=x1+TUN_PAD-40;
   // faint body set back from the edge, so the walls read as solid without a crisp outline
   const xs=[]; for(let x=x0;x<=x1+6;x+=6) xs.push(x);
   const ed=xs.map(x=>tunAt(x));
-  g.save(); g.beginPath(); g.rect(x0,Y0,TUN_CW,H); g.clip(); g.fillStyle='rgba(108,88,76,0.08)';
-  g.beginPath(); g.moveTo(xs[0],Y0); xs.forEach((x,i)=>g.lineTo(x,ed[i][0]-12)); g.lineTo(xs[xs.length-1],Y0); g.closePath(); g.fill();
-  g.beginPath(); g.moveTo(xs[0],GY+30); xs.forEach((x,i)=>g.lineTo(x,ed[i][1]+12)); g.lineTo(xs[xs.length-1],GY+30); g.closePath(); g.fill();
+  g.save(); g.beginPath(); g.rect(x0,Y0,TUN_CW,H); g.clip(); g.fillStyle='rgba(108,88,76,0.13)';
+  g.beginPath(); g.moveTo(xs[0],Y0); xs.forEach((x,i)=>g.lineTo(x,ed[i][0]-6)); g.lineTo(xs[xs.length-1],Y0); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(xs[0],GY+30); xs.forEach((x,i)=>g.lineTo(x,ed[i][1]+6)); g.lineTo(xs[xs.length-1],GY+30); g.closePath(); g.fill();
   g.restore();
   g.lineCap='round'; g.lineJoin='round';
-  const strand=(top,deep)=>{
-    const x=x0+R()*TUN_CW, [t,b]=tunAt(x), edge=top?t:b, far=top?Y0:GY+20, dir=top?-1:1;
-    const y=deep?lerp(edge,far,R()):edge+dir*Math.pow(R(),1.5)*40;
-    g.strokeStyle=TUN_COLS[(R()*TUN_COLS.length)|0]; g.lineWidth=1+R()*0.7; g.globalAlpha=deep?0.7:0.9;
-    const pts=scribble(g,R,x,y,deep?40+R()*90:25+R()*70,top,xmin,xmax);
-    if(R()<0.25){ g.strokeStyle=COL.white; g.lineWidth=0.55; g.globalAlpha=0.55; g.beginPath(); smoothPath(g,pts.map(p=>[p[0]+0.5,p[1]-0.4])); g.stroke(); }
-  };
-  for(const top of [true,false]){ for(let i=0;i<80;i++) strand(top,true); for(let i=0;i<70;i++) strand(top,false); }
-  g.globalAlpha=1;
-  // knots and beads near the inner edge
+  // a tangle of whole kendamas in each wall; deeper walls hold more of them
   for(const top of [true,false]){
-    const dir=top?-1:1;
-    for(let i=0;i<10;i++){
-      const cx=x0+8+R()*(TUN_CW-16), [t,b]=tunAt(cx), edge=top?t:b, cy=edge+dir*(5+R()*20), rr=4+R()*8, pts=[];
-      for(let a=0;a<6;a++){ const th=a/6*Math.PI*2+R()*0.8; let y=cy+Math.sin(th)*rr; y=top?Math.min(y,edge+2):Math.max(y,edge-2); pts.push([cx+Math.cos(th)*rr*(0.7+R()*0.9),y]); }
-      g.strokeStyle=R()<0.75?COL.brown:COL.tan; g.lineWidth=1+R()*0.6; g.globalAlpha=0.85; g.beginPath(); smoothPath(g,pts); g.stroke();
-    }
-    g.globalAlpha=1;
-    if(R()<0.6){ const bx=x0+20+R()*(TUN_CW-40), [t,b]=tunAt(bx), by=(top?t:b)+dir*(6+R()*14);
-      g.beginPath(); g.arc(bx,by,3.8,0,Math.PI*2); g.fillStyle=COL.tan; g.fill(); g.lineWidth=1; g.strokeStyle=COL.brown; g.stroke();
-      g.beginPath(); g.arc(bx,by,1.1,0,Math.PI*2); g.fillStyle=COL.night; g.fill(); }
+    let area=0; for(let i=0;i<xs.length-1;i++) area+=6*(top?ed[i][0]-Y0:GY-ed[i][1]);
+    const n=Math.round(clamp(area/5500,6,20));
+    for(let i=0;i<n;i++) wallKendama(g,R,top,x0,xmin,xmax,Y0);
   }
   return {cnv,x:x0-TUN_PAD,y:Y0};
 }
@@ -529,10 +539,11 @@ const STORM={
 const LEVELS_DEF=[
   // tunnel: gap = tunnel height, spacing = distance between bends, shift = how far the centre can move per bend
   { id:'tunnel', name:'String Tunnel', short:'TUNNEL', diffLabel:'hard', theme:MEADOW, step:12, kind:'tunnel',
-    blurb:'One long winding tunnel of tangled string, no pillars. It narrows and bends harder the longer you last.',
+    blurb:'One long winding tunnel walled with tangled kendamas, no pillars. It swings up and down, widens and pinches, and speeds up the longer you last.',
     diff(t){ const i=t/this.step; return {
-      // bend steepness is capped (~1.57*shift/spacing*speed <= ~370 units/s) so every bend can still be climbed
-      speed:Math.min(200+10*i,370), gap:Math.max(160,250-9*i), spacing:Math.max(175,260-8*i), shift:Math.min(115,75+8*i),
+      // gap = typical tunnel height (each bend varies it ×0.72–1.4, never under 150); shift = swing per bend.
+      // tunSpawn stretches spacing whenever a swing would be too steep to climb.
+      speed:Math.min(200+10*i,370), gap:Math.max(170,260-8*i), spacing:Math.max(200,280-6*i), shift:Math.min(240,130+10*i),
       grav:1850, jump:470, maxFall:820, spin:7.4+0.18*Math.min(i,12), bob:0, bobF:0 }; } },
   { id:'storm', name:'Midnight Storm', short:'STORM', diffLabel:'hard', theme:STORM, step:14,
     blurb:'Fast from the first tangle. Tight gaps that sway quickly, heavier gravity, rain and lightning.',
