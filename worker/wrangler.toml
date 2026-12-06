@@ -9,7 +9,7 @@ database_id = "3889a17d-4926-4f63-b7c4-2e87f9663582"
 
 [vars]
 # Pages that may submit scores. Local testing origins are added in .dev.vars.
-ALLOWED_ORIGINS = "https://htims-xela.github.io"
+ALLOWED_ORIGINS = "https://htims-xela.github.io,https://tappybird.terrakendama.com"
 
 # Secrets (set with `npx wrangler secret put NAME`, never committed):
 #   ADMIN_KEY  - key for the private /admin page
