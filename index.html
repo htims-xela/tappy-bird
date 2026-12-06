@@ -61,8 +61,9 @@
   .btn.ghost{background:transparent;box-shadow:none;border-width:2px;padding:10px 16px;font-size:16px}
   .row{display:flex;gap:10px}.row .btn{margin-top:12px}
   .big{font-size:44px!important;font-weight:900;line-height:1;margin:6px 0 2px!important}
-  .title{display:flex;align-items:center;justify-content:center;gap:10px}
-  .title canvas{position:static;width:90px;height:109px;flex:none;margin:-8px 0}
+  .title{display:flex;align-items:center;justify-content:center;gap:8px}
+  .title canvas{position:static;width:81px;height:98px;flex:none;margin:-8px 0}
+  @media(max-width:360px){.title{gap:2px}.title h1{font-size:40px}}
   .title h1{text-align:left}
   body.dark .pill, body.dark .icon{background:rgba(46,38,33,.82);color:var(--cream);border-color:var(--cream)}
   body.dark .overlay{background:rgba(46,38,33,.4)}
@@ -109,7 +110,7 @@
 
 <div class="overlay" id="menu">
   <div class="card">
-    <div class="title"><canvas id="titleKen" aria-hidden="true"></canvas><h1>Tappy<br><span>Bird</span></h1></div>
+    <div class="title"><canvas id="titleKen" aria-hidden="true"></canvas><h1>Tappy<br><span>Bird</span></h1><canvas id="titleBird" aria-hidden="true"></canvas></div>
     <div class="modes">
       <button class="btn primary" id="playBtn">Classic<small id="menuBest">10 levels + skill shots</small></button>
       <button class="btn" id="infBtn">Infinite Tap<small>3 endless levels. Every tap scores.</small></button>
@@ -1027,13 +1028,25 @@ function drawSide(zoom=1){
   drawParts('side');
   if(th){ t.setTransform(DPR,0,0,DPR,0,0); th.fx(t); }
 }
-// ------------------------------------------------------------------ title-screen kendama
-// The tama taps the ken's base each time, so the ken half-flips to the right, then back to the left.
-function drawTitleKen(now){
-  const c=$('titleKen'), w=112, h=136, z=DPR*0.8;   // drawn at 112x136, shown at 80%
+// ------------------------------------------------------------------ title-screen kendamas
+const TITLE_BEAT=0.85;   // seconds per tap
+function titleCtx(id){ // both are drawn at 112x136 and shown at 72%
+  const c=$(id), w=112, h=136, z=DPR*0.72;
   if(c.width!==Math.round(w*z)){ c.width=Math.round(w*z); c.height=Math.round(h*z); }
-  const g=c.getContext('2d'); g.setTransform(z,0,0,z,0,0); g.clearRect(0,0,w,h);
-  const beat=0.85, n=Math.floor(now/1000/beat), u=now/1000/beat-n, right=n%2===0;   // right: base swings over from left to right
+  const g=c.getContext('2d'); g.setTransform(z,0,0,z,0,0); g.clearRect(0,0,w,h); return g;
+}
+// Right: a landed bird (the skill shot's own pose), rocking gently from the bottom of the ken, one sway per four taps.
+function drawTitleBird(now){
+  const g=titleCtx('titleBird'), f=0.92/PKS, sway=Math.sin(now/1000/TITLE_BEAT*Math.PI/2), b=birdPos();
+  g.translate(62+sway*2,84); g.scale(f,f); g.translate(0,100); g.rotate(sway*0.085); g.translate(-CATCH.x,-CATCH.y-100);
+  const [hx,hy]=kenPt(KEN_SHAPE.hole[0],KEN_SHAPE.hole[1],CATCH.x,CATCH.y,BIRD_TILT,PKS);
+  drawString(g,hx,hy,b.rimX,b.rimY,400,1.3/f);   // slack hanging beside the handle
+  drawKen(g,CATCH.x,CATCH.y,BIRD_TILT,PKS,f,1.6); drawTama(g,b.x,b.y,PR,b.ha,f,1.6,1,1);
+}
+// Left: the tama taps the ken's base each time, so the ken half-flips to the right, then back to the left.
+function drawTitleKen(now){
+  const g=titleCtx('titleKen'), w=112;
+  const beat=TITLE_BEAT, n=Math.floor(now/1000/beat), u=now/1000/beat-n, right=n%2===0;   // right: base swings over from left to right
   const s=0.92, r=12.6, x=w/2, y=82-4*30*u*(1-u);
   const ang=Math.PI/2+Math.PI*(right?u:1-u);                                       // PI/2: base points left, 3PI/2: base points right
   const reach=29.5*s, e=easeInOut(u), tx=x+(right?1:-1)*lerp(-reach,reach,e), ty=82+9.2*s+r+9*Math.pow(Math.sin(Math.PI*u),0.6);
@@ -1419,7 +1432,7 @@ function render(){
     ctx.setTransform(DPR,0,0,DPR,0,0); const lb=SH*0.075*u; ctx.fillStyle=COL.night; ctx.fillRect(0,0,SW,lb); ctx.fillRect(0,SH-lb,SW,lb);
     if(timer>0.62){ ctx.fillStyle=COL.white; ctx.globalAlpha=clamp((timer-0.62)/0.23,0,1); ctx.fillRect(0,0,SW,SH); ctx.globalAlpha=1; } }
   else drawSide(1);
-  if(state==='menu') drawTitleKen(performance.now());
+  if(state==='menu'){ drawTitleKen(performance.now()); drawTitleBird(performance.now()); }
   if(flash>0){ ctx.setTransform(DPR,0,0,DPR,0,0); ctx.fillStyle=COL.white; ctx.globalAlpha=Math.min(1,flash); ctx.fillRect(0,0,SW,SH); ctx.globalAlpha=1; }
 }
 
