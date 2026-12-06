@@ -62,7 +62,7 @@
   .row{display:flex;gap:10px}.row .btn{margin-top:12px}
   .big{font-size:44px!important;font-weight:900;line-height:1;margin:6px 0 2px!important}
   .title{display:flex;align-items:center;justify-content:center;gap:10px}
-  .title canvas{position:static;width:112px;height:136px;flex:none;margin:-8px 0}
+  .title canvas{position:static;width:90px;height:109px;flex:none;margin:-8px 0}
   .title h1{text-align:left}
   body.dark .pill, body.dark .icon{background:rgba(46,38,33,.82);color:var(--cream);border-color:var(--cream)}
   body.dark .overlay{background:rgba(46,38,33,.4)}
@@ -1030,10 +1030,10 @@ function drawSide(zoom=1){
 // ------------------------------------------------------------------ title-screen kendama
 // The tama taps the ken's base each time, so the ken half-flips to the right, then back to the left.
 function drawTitleKen(now){
-  const c=$('titleKen'), w=112, h=136;
-  if(c.width!==Math.round(w*DPR)){ c.width=Math.round(w*DPR); c.height=Math.round(h*DPR); }
-  const g=c.getContext('2d'); g.setTransform(DPR,0,0,DPR,0,0); g.clearRect(0,0,w,h);
-  const beat=1.1, n=Math.floor(now/1000/beat), u=now/1000/beat-n, right=n%2===0;   // right: base swings over from left to right
+  const c=$('titleKen'), w=112, h=136, z=DPR*0.8;   // drawn at 112x136, shown at 80%
+  if(c.width!==Math.round(w*z)){ c.width=Math.round(w*z); c.height=Math.round(h*z); }
+  const g=c.getContext('2d'); g.setTransform(z,0,0,z,0,0); g.clearRect(0,0,w,h);
+  const beat=0.85, n=Math.floor(now/1000/beat), u=now/1000/beat-n, right=n%2===0;   // right: base swings over from left to right
   const s=0.92, r=12.6, x=w/2, y=82-4*30*u*(1-u);
   const ang=Math.PI/2+Math.PI*(right?u:1-u);                                       // PI/2: base points left, 3PI/2: base points right
   const reach=29.5*s, e=easeInOut(u), tx=x+(right?1:-1)*lerp(-reach,reach,e), ty=82+9.2*s+r+9*Math.pow(Math.sin(Math.PI*u),0.6);
