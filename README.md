@@ -2,7 +2,7 @@
 
 A kendama flapper. Tap to bump the ken with the tama — every tap flips its spin. Dodge the string tangles.
 
-**Play:** https://htims-xela.github.io/tappy-bird/
+**Play:** https://tappybird.terrakendama.com/
 
 - **Classic** — 10 levels of 30 seconds. After each finish line, a slow‑mo first‑person skill shot: tap as each ring meets its circle, then land the bird. One slip and it's back to Level 1.
 - **Infinite Tap** — scroll forever; it keeps getting faster. Every tap scores. Three levels (the original, String Tunnel and Midnight Storm), each with its own online top 20.
