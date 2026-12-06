@@ -8,7 +8,7 @@
 <title>Tappy Bird · Infinite level tests</title>
 <!--
   TEST PAGE ONLY (branch test/infinite-levels). Not linked from the game.
-  Three candidate levels for Infinite Tap: Blossom Meadow (easy), Lantern Dusk (medium), Midnight Storm (hard).
+  Three candidate levels for Infinite Tap: String Tunnel (one continuous winding tunnel, no pillars), Lantern Dusk (medium), Midnight Storm (hard).
   Engine code (palette, sound, ken/tama drawing, physics, hit test) is copied unchanged from index.html.
   Everything new lives in the "LEVEL DEFINITIONS" block: each level is a diff(t) curve plus a theme
   (sky, backdrop, obstacle renderer, ground, effects), so merging means porting that block and calling
@@ -74,7 +74,7 @@
   .lvl:active{transform:translateY(3px);box-shadow:0 1px 0 var(--brown)}
   .lvl:hover,.lvl:focus-visible{background:#F6F1DD;outline:none}
   .sw{width:64px;height:64px;border-radius:12px;border:2px solid var(--brown);box-sizing:border-box}
-  .sw.meadow{background:linear-gradient(#E4EFC8 0 55%,#BCD08A 55% 78%,#ADC178 78%)}
+  .sw.tunnel{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23E9EFCF'/%3E%3Cpath d='M0 0H64V14C50 30 38 8 24 16S6 24 0 20Z' fill='%23C9AB88'/%3E%3Cpath d='M0 64H64V40C50 52 38 30 24 38S6 46 0 44Z' fill='%23C9AB88'/%3E%3Cpath d='M0 18C6 22 14 10 24 14S50 28 64 12M0 42C6 44 14 34 24 36S50 50 64 38M0 9C10 14 20 4 30 8S52 16 64 6M0 52C10 54 22 44 34 48S54 56 64 50' fill='none' stroke='%236C584C' stroke-width='1.6'/%3E%3C/svg%3E") center/cover}
   .sw.lantern{background:radial-gradient(circle at 70% 58%,#F7E3B8 0 14%,transparent 15%),linear-gradient(#C98F6E,#E7B48A 55%,#8E6E57 55% 80%,#6C584C 80%)}
   .sw.storm{background:radial-gradient(circle at 72% 26%,#F0EAD2 0 10%,transparent 11%),linear-gradient(#1B1714,#2E2621 60%,#463A31 60% 80%,#3F3A2C 80%)}
   .lvl b{font-size:18px;font-weight:900;display:block}
@@ -96,7 +96,7 @@
 <canvas id="c"></canvas>
 
 <div class="hud" id="hud">
-  <div class="pill"><small id="bestLbl">BEST 0</small><span id="lvlLbl">MEADOW</span></div>
+  <div class="pill"><small id="bestLbl">BEST 0</small><span id="lvlLbl">TUNNEL</span></div>
   <div class="pill center-pill"><small>TAPS</small><b id="taps">0</b></div>
   <div class="btns">
     <button class="icon" id="muteBtn" aria-label="Mute sound">
@@ -110,7 +110,7 @@
 </div>
 <div class="badge">Level test · scores stay on this device</div>
 
-<div class="msg hidden" id="msg"><h2 id="msgTitle">Meadow</h2><p id="msgSub">Tap to toss</p></div>
+<div class="msg hidden" id="msg"><h2 id="msgTitle">String Tunnel</h2><p id="msgSub">Tap to toss</p></div>
 
 <div class="overlay" id="pick">
   <div class="card">
@@ -134,7 +134,7 @@
 
 <div class="overlay hidden" id="over">
   <div class="card">
-    <p class="tag" id="overTag">blossom meadow · easy</p>
+    <p class="tag" id="overTag">string tunnel · hard</p>
     <h3 id="overTitle">Tangled!</h3>
     <p class="big" id="overScore">0</p>
     <p class="best" id="overBest">taps</p>
@@ -309,6 +309,7 @@ function resize(){
   cv.width=Math.round(SW*DPR); cv.height=Math.round(SH*DPR);
   K=SH/VH; VW=SW/K; PX=Math.min(VW*0.3,240);
   for(const o of obstacles) o.img=null;
+  if(tun) tun.chunks.clear();
 }
 window.addEventListener('resize',resize);
 
@@ -336,18 +337,91 @@ const wrap=(v,span)=>((v%span)+span)%span;
      sky(t) screen space · back(t) world space, behind obstacles · part(g,w,h,top,R) draws one obstacle half
      ground(t) world space · fx(t) screen space, on top · update(dt) · string / sparks colours · dark HUD flag */
 
-// ---------------- 1. EASY · Blossom Meadow: slow, wide still gaps, flowering vine trellises
-function leaf(g,x,y,a,s,col){ g.save(); g.translate(x,y); g.rotate(a); g.beginPath(); g.ellipse(s*0.5,0,s*0.6,s*0.27,0,0,Math.PI*2);
-  g.fillStyle=col; g.fill(); g.lineWidth=0.8; g.strokeStyle='#6F8445'; g.stroke();
-  g.beginPath(); g.moveTo(0,0); g.lineTo(s*0.95,0); g.strokeStyle='rgba(111,132,69,.6)'; g.lineWidth=0.5; g.stroke(); g.restore(); }
-function blossom(g,x,y,r,col){ g.fillStyle=col; for(let k=0;k<5;k++){ const a=k/5*Math.PI*2+0.3; g.beginPath(); g.arc(x+Math.cos(a)*r*0.62,y+Math.sin(a)*r*0.62,r*0.56,0,Math.PI*2); g.fill(); }
-  g.strokeStyle='rgba(108,88,76,.35)'; g.lineWidth=0.5; g.beginPath(); g.arc(x,y,r*1.15,0,Math.PI*2); g.stroke();
-  g.beginPath(); g.arc(x,y,r*0.32,0,Math.PI*2); g.fillStyle='#E9B949'; g.fill(); }
-const PETALS=['#F2C4BF','#FBF8EC','#F2C4BF','#E8B4C8','#F6E7A6'];
+// ---------------- 1. String Tunnel: one continuous winding tunnel of tangled string (no pillars)
+// The tunnel is a chain of control points {x, c (centre y), h (height)} in world x, eased between with a
+// cosine curve. Walls are pre-rendered in CW-wide chunks so strands line up across chunk seams.
+const TUN_CW=320, TUN_PAD=34;
+let tun=null;
+function tunReset(){
+  const c=GY*0.44; tun={pts:[],chunks:new Map(),lastC:c,nextX:900,strands:null};
+  for(let x=-800;x<=700;x+=250) tun.pts.push({x,c,h:310});
+  // strand recipe shared by every chunk (same seed -> strands continue across seams)
+  const R=mulberry(4242), mk=()=>{ const d=Math.pow(R(),1.7); return {off:2+d*240, a1:1.5+d*13, f1:0.006+R()*0.02, p1:R()*9, a2:1+d*5, f2:0.03+R()*0.05, p2:R()*9,
+      w:1.05+R()*0.7, col:[COL.brown,COL.brown,COL.brown,COL.tan,COL.tan,COL.sageDeep][(R()*6)|0], hi:R()<0.3}; };
+  tun.strands={top:Array.from({length:34},mk), bot:Array.from({length:34},mk)};
+}
+function tunSpawn(){
+  while(tun.nextX<dist+VW+900){
+    const h=D.gap; tun.lastC=clamp(tun.lastC+rand(-D.shift,D.shift),50+h/2,GY-40-h/2);
+    tun.pts.push({x:tun.nextX,c:tun.lastC,h}); tun.nextX+=D.spacing*rand(0.85,1.15);
+  }
+  while(tun.pts.length>4&&tun.pts[2].x<dist-PX-TUN_CW-400) tun.pts.shift();
+  for(const k of tun.chunks.keys()) if((k+1)*TUN_CW+TUN_PAD<dist-PX-100) tun.chunks.delete(k);
+}
+let _ti=0;
+function tunAt(x){ // -> [top, bottom] of the open space at world x
+  const p=tun.pts; if(_ti>=p.length-1) _ti=0;
+  while(_ti>0&&p[_ti].x>x) _ti--;
+  while(_ti<p.length-2&&p[_ti+1].x<=x) _ti++;
+  const a=p[_ti], b=p[_ti+1]; const u=clamp((x-a.x)/(b.x-a.x),0,1), e=(1-Math.cos(Math.PI*u))/2;
+  const c=lerp(a.c,b.c,e), h=lerp(a.h,b.h,e); return [c-h/2,c+h/2];
+}
+function tunChunk(k){
+  const x0=k*TUN_CW, x1=x0+TUN_CW, W=TUN_CW+TUN_PAD*2, Y0=-40, H=GY+30-Y0;
+  const cnv=document.createElement('canvas'); cnv.width=Math.ceil(W*K*DPR); cnv.height=Math.ceil(H*K*DPR);
+  const g=cnv.getContext('2d'); g.scale(K*DPR,K*DPR); g.translate(TUN_PAD-x0,-Y0);
+  const xs=[]; for(let x=x0-TUN_PAD;x<=x1+TUN_PAD;x+=6) xs.push(x);
+  const ed=xs.map(x=>tunAt(x));
+  g.save(); g.beginPath(); g.rect(x0,Y0,TUN_CW,H); g.clip();
+  // faint body so the walls read as solid hazard
+  g.fillStyle='rgba(108,88,76,0.10)';
+  g.beginPath(); g.moveTo(xs[0],Y0); xs.forEach((x,i)=>g.lineTo(x,ed[i][0])); g.lineTo(xs[xs.length-1],Y0); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(xs[0],GY+30); xs.forEach((x,i)=>g.lineTo(x,ed[i][1])); g.lineTo(xs[xs.length-1],GY+30); g.closePath(); g.fill();
+  g.lineCap='round'; g.lineJoin='round';
+  // long strands that follow the wall contour (clipped to this chunk so neighbours join seamlessly)
+  for(const top of [true,false]){
+    for(const s of tun.strands[top?'top':'bot']){
+      g.beginPath();
+      xs.forEach((x,i)=>{ const w=s.a1*Math.sin(x*s.f1+s.p1)+s.a2*Math.sin(x*s.f2+s.p2);
+        const y=top?Math.min(ed[i][0]-1.5,ed[i][0]-s.off+w):Math.max(ed[i][1]+1.5,ed[i][1]+s.off+w);
+        i?g.lineTo(x,y):g.moveTo(x,y); });
+      g.strokeStyle=s.col; g.lineWidth=s.w; g.globalAlpha=0.88; g.stroke();
+      if(s.hi){ g.translate(0.5,-0.4); g.strokeStyle=COL.white; g.lineWidth=0.55; g.globalAlpha=0.55; g.stroke(); g.translate(-0.5,0.4); }
+    }
+  }
+  g.restore(); g.globalAlpha=1;
+  // knots, loops and beads along the inner edge (chunk-local randomness, may spill into the pad)
+  const R=mulberry(k*7919+13);
+  for(const top of [true,false]){
+    const dir=top?-1:1;
+    for(let i=0;i<14;i++){
+      const cx=x0+8+R()*(TUN_CW-16), [t,b]=tunAt(cx), edge=top?t:b, cy=edge+dir*(5+R()*16), rr=4+R()*8, pts=[];
+      for(let a=0;a<6;a++){ const th=a/6*Math.PI*2+R()*0.8; let y=cy+Math.sin(th)*rr; y=top?Math.min(y,edge-1):Math.max(y,edge+1); pts.push([cx+Math.cos(th)*rr*1.4,y]); }
+      g.strokeStyle=R()<0.75?COL.brown:COL.tan; g.lineWidth=1+R()*0.6; g.globalAlpha=0.85; g.beginPath(); smoothPath(g,pts); g.stroke();
+    }
+    g.globalAlpha=1;
+    if(R()<0.6){ const bx=x0+20+R()*(TUN_CW-40), [t,b]=tunAt(bx), by=(top?t:b)+dir*(6+R()*10);
+      g.beginPath(); g.arc(bx,by,3.8,0,Math.PI*2); g.fillStyle=COL.tan; g.fill(); g.lineWidth=1; g.strokeStyle=COL.brown; g.stroke();
+      g.beginPath(); g.arc(bx,by,1.1,0,Math.PI*2); g.fillStyle=COL.night; g.fill(); }
+  }
+  return {cnv,x:x0-TUN_PAD,y:Y0};
+}
+function tunHit(cx,cy,r){ // circle (screen x, world y) against both walls, with index.html's 3-unit forgiveness
+  const wx=cx-PX+dist;
+  for(const dx of [-0.7,0,0.7]){ const [t,b]=tunAt(wx+dx*r), rv=r*Math.sqrt(1-dx*dx);
+    if(cy-rv<t-3||cy+rv>b+3) return true; }
+  return false;
+}
+function drawTunnel(t){
+  const k0=Math.floor((dist-PX-TUN_PAD)/TUN_CW), k1=Math.floor((dist-PX+VW+TUN_PAD)/TUN_CW);
+  for(let k=k0;k<=k1;k++){
+    let c=tun.chunks.get(k); if(!c){ c=tunChunk(k); tun.chunks.set(k,c); }
+    t.drawImage(c.cnv,c.x-dist+PX,c.y,c.cnv.width/(K*DPR),c.cnv.height/(K*DPR));
+  }
+}
 const MEADOW={
-  string:COL.brown, sparks:[COL.cream,'#F2C4BF',COL.sage], dark:false, flowers:[],
-  reset(){ this.flowers=[]; for(let i=0;i<40;i++) this.flowers.push({x:rand(0,1600),y:rand(0,1),c:PETALS[i%PETALS.length],r:rand(2,3.4)}); },
-  update(){},
+  string:COL.brown, sparks:[COL.cream,COL.tan,COL.sage], dark:false,
+  reset(){}, update(){},
   sky(t){ const g=t.createLinearGradient(0,0,0,SH); g.addColorStop(0,'#E4EFC8'); g.addColorStop(0.75,'#F6F0DA'); t.fillStyle=g; t.fillRect(0,0,SW,SH); },
   back(t,dist){
     const sg=t.createRadialGradient(VW*0.8,110,10,VW*0.8,110,230); sg.addColorStop(0,'rgba(255,250,225,1)'); sg.addColorStop(1,'rgba(255,250,225,0)');
@@ -357,35 +431,13 @@ const MEADOW={
       t.ellipse(x,c.y,46*c.s,17*c.s,0,0,Math.PI*2); t.ellipse(x+26*c.s,c.y-10*c.s,28*c.s,18*c.s,0,0,Math.PI*2); t.ellipse(x-24*c.s,c.y-5*c.s,22*c.s,14*c.s,0,0,Math.PI*2); t.fill(); t.globalAlpha=1; }
     hillsOn(t,dist*0.22,GY-130,42,0.004,'#D6E3AC');
     hillsOn(t,dist*0.45+500,GY-60,30,0.007,'#BCD08A');
-    // blossoms dotted over the near hill
-    for(const f of this.flowers){ const x=wrap(f.x-dist*0.45,VW+80)-40, y=GY-14-f.y*30; t.globalAlpha=0.9; blossom(t,x,y,f.r,f.c); } t.globalAlpha=1;
   },
-  part(g,w,h,top,R){
-    const edge=top?h:0, far=top?0:h, dir=top?1:-1;
-    bodyFill(g,w,h,top,'rgba(126,148,80,0.10)');
-    const pe=edge-dir*10, ya=Math.min(far,pe), yb=Math.max(far,pe);
-    // wooden trellis stake
-    g.fillStyle=COL.tan; g.strokeStyle=COL.brown; g.lineWidth=1.4;
-    g.beginPath(); if(g.roundRect) g.roundRect(w/2-5,ya-12,10,yb-ya+24,4); else g.rect(w/2-5,ya-12,10,yb-ya+24); g.fill(); g.stroke();
-    g.strokeStyle=COL.woodLight; g.lineWidth=1.2; g.beginPath(); g.moveTo(w/2-2,ya); g.lineTo(w/2-2,yb); g.stroke();
-    // two vines twisting round it, with leaves and the odd flower
-    for(let v=0;v<2;v++){
-      const ph=R()*6, pts=[]; for(let y=ya;y<=yb;y+=7) pts.push([w/2+Math.sin(y*0.05+ph+v*Math.PI)*(w*0.33),y]);
-      if(pts.length<2) continue;
-      g.strokeStyle=COL.sageDeep; g.lineWidth=2.2; g.lineCap='round'; g.beginPath(); smoothPath(g,pts); g.stroke();
-      for(let i=1;i<pts.length;i+=2){ const [x,y]=pts[i]; leaf(g,x,y,(R()<.5?Math.PI:0)+(R()-.5)*1.2,7+R()*3,R()<.5?COL.sage:COL.sageDark);
-        if(R()<0.12) blossom(g,x+(R()-.5)*8,y,3+R()*1.2,PETALS[(R()*PETALS.length)|0]); }
-    }
-    // a bushy clump in bloom at the gap edge
-    for(let i=0;i<18;i++) leaf(g,6+R()*(w-12),edge-dir*(4+R()*28),R()*Math.PI*2,7+R()*4,i%3?COL.sage:COL.sageDark);
-    for(let i=0;i<6;i++) blossom(g,8+R()*(w-16),edge-dir*(6+R()*22),3.4+R()*1.4,PETALS[i%PETALS.length]);
-  },
+  part(){},
   ground(t,dist){
     t.fillStyle=COL.sage; t.fillRect(-50,GY,VW+100,VH-GY+200);
     t.fillStyle=COL.sageDark; t.fillRect(-50,GY,VW+100,4);
     t.strokeStyle=COL.sageDeep; t.lineWidth=2; t.lineCap='round';
     for(let x=-(dist%46)-46;x<VW+50;x+=46){ t.beginPath(); t.moveTo(x,GY+16); t.lineTo(x+5,GY+10); t.moveTo(x+9,GY+16); t.lineTo(x+12,GY+9); t.stroke(); }
-    for(let x=-(dist%138)-138;x<VW+150;x+=138) blossom(t,x+70,GY+26,3,'#F2C4BF');
   },
   fx(){}
 };
@@ -528,11 +580,13 @@ const STORM={
 };
 
 const LEVELS_DEF=[
-  { id:'meadow', name:'Blossom Meadow', short:'MEADOW', diffLabel:'easy', theme:MEADOW, step:24,
-    blurb:'Slow and roomy. Wide, still gaps between flowering vine trellises. A warm-up level.',
+  // tunnel: gap = tunnel height, spacing = distance between bends, shift = how far the centre can move per bend
+  { id:'tunnel', name:'String Tunnel', short:'TUNNEL', diffLabel:'hard', theme:MEADOW, step:12, kind:'tunnel',
+    blurb:'One long winding tunnel of tangled string, no pillars. It narrows and bends harder the longer you last.',
     diff(t){ const i=t/this.step; return {
-      speed:Math.min(165+7*i,330), gap:Math.max(205,295-6*i), spacing:Math.max(290,390-6*i), shift:Math.min(200,75+9*i),
-      grav:1850, jump:470, maxFall:820, spin:7.2+0.15*Math.min(i,12), bob:0, bobF:0 }; } },
+      // bend steepness is capped (~1.57*shift/spacing*speed <= ~370 units/s) so every bend can still be climbed
+      speed:Math.min(200+10*i,370), gap:Math.max(160,250-9*i), spacing:Math.max(175,260-8*i), shift:Math.min(115,75+8*i),
+      grav:1850, jump:470, maxFall:820, spin:7.4+0.18*Math.min(i,12), bob:0, bobF:0 }; } },
   { id:'lantern', name:'Lantern Dusk', short:'LANTERNS', diffLabel:'medium', theme:LANTERN, step:18,
     blurb:'Infinite Tap pace at sunset. Bamboo gates with paper lanterns, and each gap drifts slowly up and down.',
     diff(t){ const i=t/this.step; return {
@@ -562,7 +616,7 @@ let clouds=[]; for(let i=0;i<7;i++) clouds.push({x:rand(0,1400),y:rand(40,260),s
 const bestOf=id=>store.get('tbt_best_'+id,0), verdictOf=id=>store.get('tbt_verdict_'+id,'');
 
 function setLevel(L){ LV=L; D=LV.diff(0); LV.theme.reset(); document.body.classList.toggle('dark',!!LV.theme.dark);
-  document.querySelector('meta[name=theme-color]').content=LV.theme.dark?'#2E2621':'#F0EAD2'; obstacles=[]; updateHud(); }
+  document.querySelector('meta[name=theme-color]').content=LV.theme.dark?'#2E2621':'#F0EAD2'; obstacles=[]; tun=null; updateHud(); }
 function resetPlayer(){
   dist=0; taps=0; parts=[]; runT=0;
   P.y=GY*0.44; P.vy=0; P.ang=Math.PI; P.spin=0; P.tOff=TAMA_R+29.8-3; P.lungeT=9;
@@ -572,10 +626,13 @@ function start(L){
   if(L&&L!==LV) setLevel(L);
   ['pick','over','pauseMenu'].forEach(hide); paused=false;
   run=null; D=LV.diff(0); obstacles=[]; nextObsX=440; lastGy=GY*0.48; LV.theme.reset();
-  resetPlayer(); state='ready'; showMsg(LV.name,'Tap to toss'); updateHud();
+  resetPlayer();
+  if(LV.kind==='tunnel'){ tunReset(); tunSpawn(); } else tun=null;
+  state='ready'; showMsg(LV.name,'Tap to toss'); updateHud();
 }
 const gapDy=o=>o.amp?o.amp*Math.sin(runT*o.f+o.ph):0;
 function spawn(){
+  if(LV.kind==='tunnel'){ tunSpawn(); return; }
   while(nextObsX<dist+VW+400){
     const amp=D.bob||0, lo=60+D.gap/2+amp, hi=GY-50-D.gap/2-amp;
     lastGy=clamp(lastGy+rand(-D.shift,D.shift),lo,hi);
@@ -636,7 +693,7 @@ function toggleMute(){ SFX.setMuted(!SFX.muted); syncMute(); }
 function syncMute(){ $('sndOn').classList.toggle('hidden',SFX.muted); $('sndOff').classList.toggle('hidden',!SFX.muted); }
 function togglePause(){ if(!['ready','play'].includes(state)) return; paused=!paused;
   if(paused){ $('pauseBest').textContent=`${LV.name} · best ${bestOf(LV.id)} taps`; show('pauseMenu'); } else hide('pauseMenu'); }
-function toPick(){ paused=false; ['over','pauseMenu'].forEach(hide); hideMsg(); state='pick'; obstacles=[]; resetPlayer(); renderPick(); show('pick'); }
+function toPick(){ paused=false; ['over','pauseMenu'].forEach(hide); hideMsg(); state='pick'; obstacles=[]; tun=null; resetPlayer(); renderPick(); show('pick'); }
 function renderPick(){
   const V={keep:'Keep',tweak:'Tweak',cut:'Cut'};
   $('lvls').innerHTML=LEVELS_DEF.map((L,i)=>`<button class="lvl" data-i="${i}"><span class="sw ${L.id}"></span><span>
@@ -656,7 +713,7 @@ $('muteBtn').onclick=e=>{ SFX.init(); toggleMute(); e.currentTarget.blur(); };
 $('pauseBtn').onclick=e=>{ SFX.init(); togglePause(); e.currentTarget.blur(); };
 document.addEventListener('visibilitychange',()=>{ if(document.hidden&&!paused&&['ready','play'].includes(state)) togglePause(); });
 
-const FAIL_TEXT={tangle:{meadow:'Snagged!',lantern:'Tangled!',storm:'Tangled!'}, ground:'Dropped!'};
+const FAIL_TEXT={tangle:{tunnel:'Tangled!',lantern:'Tangled!',storm:'Tangled!'}, ground:'Dropped!'};
 function showOver(){
   state='over'; const id=LV.id, prev=bestOf(id);
   if(taps>prev) store.set('tbt_best_'+id,taps);
@@ -679,6 +736,12 @@ function tamaPos(){
 function circRect(cx,cy,r,x0,y0,x1,y1){ const nx=clamp(cx,x0,x1), ny=clamp(cy,y0,y1); return (cx-nx)**2+(cy-ny)**2<r*r; }
 function checkHit(){
   if(P.ty+TAMA_R>GY-2 || P.y+30>GY){ die('ground'); return true; }
+  if(LV.kind==='tunnel'){
+    const circles=KEN_HIT.map(([lx,ly,r])=>{const p=kenPt(lx,ly,PX,P.y,P.ang,KS); return [p[0],p[1],r*KS*0.9];});
+    circles.push([P.tx,P.ty,TAMA_R*0.88]);
+    for(const [cx,cy,r] of circles) if(tunHit(cx,cy,r)){ die('tangle'); return true; }
+    return false;
+  }
   for(const o of obstacles){
     const sx=o.x-dist+PX; if(sx>PX+80||sx+o.w<PX-80) continue;
     const dy=gapDy(o), x0=sx+5, x1=sx+o.w-5, topY=o.top0+dy-3, botY=o.bot0+dy+3;
@@ -696,7 +759,8 @@ function botStep(){
   if(state==='ready'){ if(runT===0&&timer>0.6) onTap(); return; }
   if(state!=='play') return;
   const nxt=obstacles.find(o=>o.x-dist+PX+o.w>PX-40);
-  const target=nxt&&nxt.x-dist<VW*0.8?(nxt.top0+nxt.bot0)/2+gapDy(nxt):GY*0.45;
+  let target=nxt&&nxt.x-dist<VW*0.8?(nxt.top0+nxt.bot0)/2+gapDy(nxt):GY*0.45;
+  if(LV.kind==='tunnel'&&tun){ const [a,b]=tunAt(dist+70); target=(a+b)/2; }
   const now=performance.now();
   if(P.y+18>target&&P.vy>-60&&now-botLast>110){ botLast=now; onTap(); }
 }
@@ -733,6 +797,7 @@ function render(){
   let sx=0,sy=0; if(shake>0){ sx=rand(-1,1)*shake*16; sy=rand(-1,1)*shake*16; }
   t.setTransform(DPR*K,0,0,DPR*K,DPR*sx,DPR*sy);
   th.back(t,dist);
+  if(LV.kind==='tunnel'&&tun) drawTunnel(t);
   for(const o of obstacles){
     const x=o.x-dist+PX; if(x>VW+80||x+o.w<-80){ if(x+o.w<-200) o.img=null; continue; }
     if(!o.img) o.img=[makePart(o,true),makePart(o,false)];
