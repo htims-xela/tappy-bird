@@ -61,6 +61,18 @@
   .btn.ghost{background:transparent;box-shadow:none;border-width:2px;padding:10px 16px;font-size:16px}
   .row{display:flex;gap:10px}.row .btn{margin-top:12px}
   .big{font-size:44px!important;font-weight:900;line-height:1;margin:6px 0 2px!important}
+  .title{display:flex;align-items:center;justify-content:center;gap:10px}
+  .title canvas{position:static;width:112px;height:136px;flex:none;margin:-8px 0}
+  .title h1{text-align:left}
+  body.dark .pill, body.dark .icon{background:rgba(46,38,33,.82);color:var(--cream);border-color:var(--cream)}
+  body.dark .overlay{background:rgba(46,38,33,.4)}
+  body.dark .msg h2{color:var(--cream)} body.dark .msg p{color:var(--pale)}
+  /* leaderboard 3-way switch */
+  .seg{--i:0;position:relative;display:grid;grid-template-columns:repeat(3,1fr);margin-top:12px;padding:3px;border:2.5px solid var(--brown);border-radius:999px;background:var(--pale)}
+  .seg i{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/3);border-radius:999px;background:var(--brown);transform:translateX(calc(var(--i)*100%));transition:transform .2s ease}
+  .seg button{position:relative;border:0;background:none;padding:9px 2px;border-radius:999px;font:inherit;font-size:15px;font-weight:900;color:var(--brown);cursor:pointer;transition:color .2s}
+  .seg button[aria-pressed=true]{color:var(--cream)}
+  .seg button:focus-visible{outline:3px solid var(--sage);outline-offset:2px}
   .scores{list-style:none;margin:12px 0 4px;padding:0;text-align:left;font-size:15px}
   .scores li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:6px 10px;border-radius:10px}
   .scores li:nth-child(odd){background:var(--pale)}
@@ -97,17 +109,16 @@
 
 <div class="overlay" id="menu">
   <div class="card">
-    <p class="tag">a kendama flapper</p>
-    <h1>Tappy<br><span>Bird</span></h1>
+    <div class="title"><canvas id="titleKen" aria-hidden="true"></canvas><h1>Tappy<br><span>Bird</span></h1></div>
     <div class="modes">
       <button class="btn primary" id="playBtn">Classic<small id="menuBest">10 levels + skill shots</small></button>
-      <button class="btn" id="infBtn">Infinite Tap<small id="menuInfBest">Endless. Every tap scores.</small></button>
+      <button class="btn" id="infBtn">Infinite Tap<small>3 endless levels. Every tap scores.</small></button>
       <button class="btn ghost" id="scoresBtn">High scores</button>
     </div>
     <div class="howto">
-      <p><b>Tap</b> to bump the ken with the tama. Every tap flips its spin. Dodge the string tangles.</p>
-      <p><b>Classic:</b> 10 levels of 30 seconds. After each finish line, tap as each ring meets its circle, then land the bird. One slip and it's back to Level 1.</p>
-      <p><b>Infinite Tap:</b> keep going as long as you can. It keeps getting faster. Top 20 make the high-score board.</p>
+      <p>Tap the ken with the tama to keep it in the air while avoiding the string tangles.</p>
+      <p><b>Classic mode</b> is 10 levels long. After each finish line, tap as each ring meets its circle to land the bird. One miss and you're back to level 1.</p>
+      <p><b>Infinite tap</b> never ends if you never miss, but it gets harder as you go. Top 20 scores for each level make the leaderboard.</p>
     </div>
     <p class="keys">Tap · Click · Space &nbsp;|&nbsp; P pause · M mute</p>
   </div>
@@ -145,10 +156,20 @@
   </div>
 </div>
 
+<div class="overlay hidden" id="levelMenu">
+  <div class="card">
+    <p class="tag">infinite tap</p>
+    <h3>Pick a level</h3>
+    <div class="modes" id="levelList"></div>
+    <button class="btn ghost" id="levelBack">Back</button>
+  </div>
+</div>
+
 <div class="overlay hidden" id="scoresMenu">
   <div class="card">
-    <p class="tag">infinite tap · top 20</p>
+    <p class="tag" id="scoresTag">infinite tap · top 20</p>
     <h3>High scores</h3>
+    <div class="seg" id="boardSwitch" role="group" aria-label="Leaderboard level"><i></i></div>
     <ol class="scores" id="scoresList"></ol>
     <p class="note" id="scoresNote"></p>
     <button class="btn primary" id="scoresBack">Back</button>
@@ -157,7 +178,7 @@
 
 <div class="overlay hidden" id="infMenu">
   <div class="card">
-    <p class="tag">infinite tap</p>
+    <p class="tag" id="infTag">infinite tap</p>
     <h3 id="infTitle">Tangled!</h3>
     <p class="big" id="infScore">0</p>
     <p class="best" id="infBest">taps</p>
@@ -218,6 +239,7 @@ function resize(){
   K=SH/VH; VW=SW/K; PX=Math.min(VW*0.3,240);
   povBg=null; vignette=null;
   for(const o of obstacles){o.img=null;}
+  if(tun){ tun.chunks.clear(); tunSpawn(); }
 }
 window.addEventListener('resize',resize);
 
@@ -342,9 +364,9 @@ function drawTama(c,x,y,r,holeAng,unitPx,olPx=1.6,alpha=1,holeOut=0.72){
   if(olPx>0){ c.lineWidth=olPx/unitPx; c.strokeStyle=COL.brown; c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.stroke(); }
   c.restore();
 }
-function drawString(c,x1,y1,x2,y2,len,lw,alpha=0.75){
+function drawString(c,x1,y1,x2,y2,len,lw,alpha=0.75,col=COL.brown){
   const d=Math.hypot(x2-x1,y2-y1), sag=Math.max(0,len-d)*0.55;
-  c.save(); c.globalAlpha*=alpha; c.strokeStyle=COL.brown; c.lineWidth=lw; c.lineCap='round';
+  c.save(); c.globalAlpha*=alpha; c.strokeStyle=col; c.lineWidth=lw; c.lineCap='round';
   c.beginPath(); c.moveTo(x1,y1); c.quadraticCurveTo((x1+x2)/2+sag*0.25,(y1+y2)/2+sag,x2,y2); c.stroke(); c.restore();
 }
 
@@ -407,6 +429,239 @@ function renderTanglePart(o,top){
   return {cnv, x:-pad, y:y0-pad, w:w+pad*2, h:h+pad*2};
 }
 
+// ------------------------------------------------------------------ Infinite Tap levels
+// Each level has a diff(t) curve and its own leaderboard (id must match LEVELS in worker/src/index.js).
+// A level with a theme replaces the scenery: sky/fx draw in screen space, back/ground in world space, part()
+// draws half an obstacle. bob/bobF make gaps drift; kind:'tunnel' swaps the pillars for a continuous tunnel.
+function bodyFill(g,w,h,top,col){
+  g.fillStyle=col; g.beginPath(); const y=top?-10:0;
+  if(g.roundRect) g.roundRect(2,y,w-4,h+10,12); else g.rect(2,y,w-4,h+10); g.fill();
+}
+const wrap=(v,span)=>((v%span)+span)%span;
+
+// ---------------- 1. String Tunnel: one continuous winding tunnel of tangled string (no pillars)
+// The tunnel is a chain of control points {x, c (centre y), h (height)} in world x, eased between with a
+// cosine curve. Walls are pre-rendered in CW-wide chunks of tangled kendamas (each chunk's strings
+// spill into a padding margin, so neighbouring chunks overlap without a visible seam).
+const TUN_CW=320, TUN_PAD=200;
+// Wall kendamas share the player's scale (a ken is ~60 world units). Their strings are deliberately
+// far longer than a real one (~800 units vs ~210 for 60 cm) so a few of them fill a whole wall.
+const TUN_STR_LEN=820, TUN_KEN_REACH=34;
+let tun=null;
+function tunReset(){
+  const c=GY*0.44; tun={pts:[],chunks:new Map(),dir:Math.random()<0.5?1:-1};
+  for(let x=-800;x<=700;x+=250) tun.pts.push({x,c,h:310});
+}
+// New bends mostly alternate up/down (big swings), and each bend gets its own height (the tunnel
+// widens and pinches). The gap between bends is stretched when needed so the edge never climbs
+// faster than ~360 units/s, which tapping can still follow.
+function tunSpawn(){
+  let last=tun.pts[tun.pts.length-1];
+  while(last.x<dist+VW+900){
+    const h=Math.max(150,D.gap*rand(0.72,1.4)), lo=50+h/2, hi=GY-40-h/2;
+    if(Math.random()<0.75) tun.dir*=-1;
+    let c=last.c+tun.dir*D.shift*rand(0.5,1);
+    if(c<lo||c>hi){ c=clamp(c,lo,hi); tun.dir*=-1; }
+    const rise=Math.abs(c-last.c)+Math.abs(h-last.h)/2;
+    const dx=Math.max(D.spacing*rand(0.9,1.15),1.57*rise*D.speed/360);
+    last={x:last.x+dx,c,h}; tun.pts.push(last);
+  }
+  while(tun.pts.length>4&&tun.pts[2].x<dist-PX-TUN_CW-TUN_PAD-300) tun.pts.shift();
+  for(const k of tun.chunks.keys()) if((k+1)*TUN_CW+TUN_PAD<dist-PX-100) tun.chunks.delete(k);
+}
+let _ti=0;
+function tunAt(x){ // -> [top, bottom] of the open space at world x
+  const p=tun.pts; if(_ti>=p.length-1) _ti=0;
+  while(_ti>0&&p[_ti].x>x) _ti--;
+  while(_ti<p.length-2&&p[_ti+1].x<=x) _ti++;
+  const a=p[_ti], b=p[_ti+1]; const u=clamp((x-a.x)/(b.x-a.x),0,1), e=(1-Math.cos(Math.PI*u))/2;
+  const c=lerp(a.c,b.c,e), h=lerp(a.h,b.h,e); return [c-h/2,c+h/2];
+}
+// One kendama caught in the wall: a ~60 cm string as a gently curving walk from the ken's string hole
+// to a tama. The string bounces off the tunnel edge (it may poke up to 3 units past it, so the edge
+// stays ragged); the ken and tama themselves sit fully inside the wall.
+function wallKendama(g,R,top,x0,xmin,xmax,Y0){
+  const dir=top?-1:1, inner=(x,m)=>{ const [t,b]=tunAt(x); return top?t-m:b+m; };
+  const far=top?Y0+10:GY+10;
+  // ken: anywhere in the wall, at least a ken's reach from the edge
+  const kx=x0+R()*TUN_CW, e0=inner(kx,TUN_KEN_REACH), ky=lerp(e0,far,Math.pow(R(),1.2)*0.9);   // a little biased toward the edge
+  const ka=R()*Math.PI*2, [hx,hy]=kenPt(KEN_SHAPE.hole[0],KEN_SHAPE.hole[1],kx,ky,ka,KS);
+  // string: a long smooth walk with slowly changing curvature, so it reads as string, not hair. A gentle
+  // pull back toward the tunnel edge when it wanders deep keeps the edges well filled, and each string
+  // may overshoot the edge by its own small amount, so the edge stays uneven.
+  let x=hx, y=hy, a=R()*Math.PI*2, cur=(R()-.5)*0.08; const pts=[[x,y]], len=TUN_STR_LEN*rand(0.75,1.25), step=7, poke=3+R()*6;
+  const toEdge=top?Math.PI/2:-Math.PI/2;
+  for(let s=0;s<len;s+=step){
+    const depth=top?inner(x,0)-y:y-inner(x,0);
+    let d=toEdge-a; d=Math.atan2(Math.sin(d),Math.cos(d));
+    cur=clamp(cur+(R()-.5)*0.05+clamp(d,-1,1)*0.004*clamp((depth-60)/200,0,1),-0.11,0.11); a+=cur;
+    let nx=x+Math.cos(a)*step, ny=y+Math.sin(a)*step; const lim=inner(nx,-poke);
+    if(top?ny>lim:ny<lim){ a=-a; ny=lim; }
+    if(top?ny<far-30:ny>far+30){ a=-a; }
+    if(nx<xmin||nx>xmax){ a=Math.PI-a; nx=clamp(nx,xmin,xmax); }
+    x=nx; y=ny; pts.push([x,y]);
+  }
+  // tama at the far end, pushed back inside the wall if the string ended at the edge
+  const lim=inner(x,TAMA_R+3); const tx=x, ty=top?Math.min(y,lim):Math.max(y,lim);
+  if(ty!==y) pts.push([tx,ty]);
+  g.strokeStyle=R()<0.8?COL.brown:COL.stripe; g.lineWidth=1.5; g.globalAlpha=0.9; g.beginPath(); smoothPath(g,pts); g.stroke();
+  if(R()<0.35){ g.strokeStyle=COL.white; g.lineWidth=0.5; g.globalAlpha=0.45; g.beginPath(); smoothPath(g,pts.map(p=>[p[0]+0.5,p[1]-0.4])); g.stroke(); }
+  g.globalAlpha=1;
+  // slightly faded so the player's own ken stands out against the wall
+  drawTama(g,tx,ty,TAMA_R,R()*Math.PI*2,K,1.3,0.85);
+  drawKen(g,kx,ky,ka,KS,K,1.3,0.8);
+}
+function tunChunk(k){
+  const x0=k*TUN_CW, x1=x0+TUN_CW, W=TUN_CW+TUN_PAD*2, Y0=-40, H=GY+30-Y0;
+  const cnv=document.createElement('canvas'); cnv.width=Math.ceil(W*K*DPR); cnv.height=Math.ceil(H*K*DPR);
+  const g=cnv.getContext('2d'); g.scale(K*DPR,K*DPR); g.translate(TUN_PAD-x0,-Y0);
+  const R=mulberry(k*7919+13), xmin=x0-TUN_PAD+40, xmax=x1+TUN_PAD-40;
+  // no shading: the walls are drawn only by the strings, kens and tamas
+  const xs=[]; for(let x=x0;x<=x1+6;x+=6) xs.push(x);
+  const ed=xs.map(x=>tunAt(x));
+  g.lineCap='round'; g.lineJoin='round';
+  // a tangle of whole kendamas in each wall; deeper walls hold more of them
+  for(const top of [true,false]){
+    let area=0; for(let i=0;i<xs.length-1;i++) area+=6*(top?ed[i][0]-Y0:GY-ed[i][1]);
+    const n=Math.round(clamp(area/9000,3,12));
+    for(let i=0;i<n;i++) wallKendama(g,R,top,x0,xmin,xmax,Y0);
+  }
+  return {cnv,x:x0-TUN_PAD,y:Y0};
+}
+function tunHit(cx,cy,r){ // circle (screen x, world y) against both walls (same 3-unit forgiveness as the tangles)
+  const wx=cx-PX+dist;
+  for(const dx of [-0.7,0,0.7]){ const [t,b]=tunAt(wx+dx*r), rv=r*Math.sqrt(1-dx*dx);
+    if(cy-rv<t-3||cy+rv>b+3) return true; }
+  return false;
+}
+function drawTunnel(t){
+  const k0=Math.floor((dist-PX-TUN_PAD)/TUN_CW), k1=Math.floor((dist-PX+VW+TUN_PAD)/TUN_CW);
+  for(let k=k0;k<=k1;k++){
+    let c=tun.chunks.get(k); if(!c){ c=tunChunk(k); tun.chunks.set(k,c); }
+    t.drawImage(c.cnv,c.x-dist+PX,c.y,c.cnv.width/(K*DPR),c.cnv.height/(K*DPR));
+  }
+}
+const MEADOW={
+  string:COL.brown, sparks:[COL.cream,COL.tan,COL.sage], dark:false,
+  reset(){}, update(){},
+  sky(t){ const g=t.createLinearGradient(0,0,0,SH); g.addColorStop(0,'#E4EFC8'); g.addColorStop(0.75,'#F6F0DA'); t.fillStyle=g; t.fillRect(0,0,SW,SH); },
+  back(t,dist){
+    const sg=t.createRadialGradient(VW*0.8,110,10,VW*0.8,110,230); sg.addColorStop(0,'rgba(255,250,225,1)'); sg.addColorStop(1,'rgba(255,250,225,0)');
+    t.fillStyle=sg; t.fillRect(VW*0.8-230,-120,460,460);
+    for(const c of clouds){ const span=VW+300, x=wrap(c.x-dist*0.12,span)-150;
+      t.fillStyle=COL.white; t.globalAlpha=0.9; t.beginPath();
+      t.ellipse(x,c.y,46*c.s,17*c.s,0,0,Math.PI*2); t.ellipse(x+26*c.s,c.y-10*c.s,28*c.s,18*c.s,0,0,Math.PI*2); t.ellipse(x-24*c.s,c.y-5*c.s,22*c.s,14*c.s,0,0,Math.PI*2); t.fill(); t.globalAlpha=1; }
+    hills(dist*0.22,GY-130,42,0.004,'#D6E3AC');
+    hills(dist*0.45+500,GY-60,30,0.007,'#BCD08A');
+  },
+  part(){},
+  ground(t,dist){
+    t.fillStyle=COL.sage; t.fillRect(-50,GY,VW+100,VH-GY+200);
+    t.fillStyle=COL.sageDark; t.fillRect(-50,GY,VW+100,4);
+    t.strokeStyle=COL.sageDeep; t.lineWidth=2; t.lineCap='round';
+    for(let x=-(dist%46)-46;x<VW+50;x+=46){ t.beginPath(); t.moveTo(x,GY+16); t.lineTo(x+5,GY+10); t.moveTo(x+9,GY+16); t.lineTo(x+12,GY+9); t.stroke(); }
+  },
+  fx(){}
+};
+
+// ---------------- 2. HARD · Midnight Storm: fast, tight, quick-drifting gaps, rain and lightning
+const STORM={
+  string:'#DDE5B6', sparks:[COL.cream,COL.pale,'#F6E7A6'], dark:true, stars:[], rain:[], bolt:null, flashT:0, nextBolt:4,
+  reset(){
+    this.stars=[]; for(let i=0;i<80;i++) this.stars.push({x:rand(0,1800),y:rand(0,GY-200),r:rand(0.6,1.7),ph:rand(0,6)});
+    this.rain=[]; for(let i=0;i<140;i++) this.rain.push({x:Math.random(),y:Math.random(),l:rand(10,22),v:rand(0.9,1.4)});
+    this.bolt=null; this.flashT=0; this.nextBolt=rand(3,6);
+  },
+  update(dt,playing){
+    for(const d of this.rain){ d.y+=d.v*dt*1.6; d.x-=d.v*dt*0.35; if(d.y>1){ d.y-=1.05; d.x=Math.random()*1.2; } if(d.x<-0.05) d.x+=1.1; }
+    this.flashT=Math.max(0,this.flashT-dt*2.2);
+    if(!playing) return;
+    this.nextBolt-=dt;
+    if(this.nextBolt<=0){ this.nextBolt=rand(4,9); this.flashT=1;
+      const pts=[]; let x=rand(VW*0.35,VW*0.95), y=-10; while(y<GY-150){ pts.push([x,y]); x+=rand(-40,40); y+=rand(30,60); } pts.push([x,GY-150]);
+      this.bolt=pts; SFX.thunder(); }
+  },
+  sky(t){ const g=t.createLinearGradient(0,0,0,SH); g.addColorStop(0,'#1B1714'); g.addColorStop(0.6,'#2E2621'); g.addColorStop(1,'#3E332B'); t.fillStyle=g; t.fillRect(0,0,SW,SH); },
+  back(t,dist){
+    const now=performance.now()/1000;
+    for(const s of this.stars){ const x=wrap(s.x-dist*0.04,VW+40)-20; t.globalAlpha=0.35+0.45*Math.abs(Math.sin(now*1.3+s.ph)); t.fillStyle=COL.cream; t.beginPath(); t.arc(x,s.y,s.r,0,Math.PI*2); t.fill(); }
+    t.globalAlpha=1;
+    const mx=VW*0.8, my=105;
+    const mg=t.createRadialGradient(mx,my,20,mx,my,140); mg.addColorStop(0,'rgba(240,234,210,.28)'); mg.addColorStop(1,'rgba(240,234,210,0)');
+    t.fillStyle=mg; t.fillRect(mx-140,my-140,280,280);
+    t.fillStyle=COL.cream; t.beginPath(); t.arc(mx,my,30,0,Math.PI*2); t.fill();
+    t.fillStyle='#DCD3B4'; for(const [cx,cy,r] of [[-9,-6,6],[8,7,4.5],[10,-10,3]]){ t.beginPath(); t.arc(mx+cx,my+cy,r,0,Math.PI*2); t.fill(); }
+    if(this.bolt&&this.flashT>0){ t.save(); t.globalAlpha=this.flashT; t.strokeStyle='#FBF8EC'; t.lineWidth=3; t.lineJoin='round'; t.shadowColor='#F6E7A6'; t.shadowBlur=18;
+      t.beginPath(); t.moveTo(this.bolt[0][0],this.bolt[0][1]); for(const p of this.bolt) t.lineTo(p[0],p[1]); t.stroke(); t.restore(); }
+    hills(dist*0.22,GY-125,44,0.004,'#3A302A');
+    hills(dist*0.48+500,GY-55,30,0.007,'#4A3D33');
+  },
+  // the original string tangle, re-lit: pale strands that glow faintly against the night
+  part(g,w,h,top,R){
+    const edge=top?h:0, far=top?0:h, dir=top?1:-1;
+    bodyFill(g,w,h,top,'rgba(221,229,182,0.07)');
+    const strands=[];
+    for(let i=0;i<11;i++){
+      const pts=[]; let x=4+R()*(w-8);
+      for(let y=far; dir>0?y<edge-12:y>edge+12; y+=dir*(26+R()*18)){
+        x=clamp(x+(R()-.5)*26,3,w-3); pts.push([x,y]);
+        if(R()<0.18){ const cx=x+(R()-.5)*8, cy=y+dir*8, rr=5+R()*6; for(let a=0;a<5;a++){const t=a/5*Math.PI*2+R(); pts.push([clamp(cx+Math.cos(t)*rr,1,w-1),cy+Math.sin(t)*rr]);} }
+      }
+      pts.push([clamp(x+(R()-.5)*14,3,w-3),edge-dir*(6+R()*8)]);
+      strands.push(pts);
+    }
+    for(let i=0;i<16;i++){ const cx=w/2+(R()-.5)*w*0.55, cy=edge-dir*(12+R()*12), pts=[];
+      for(let k=0;k<7;k++) pts.push([clamp(cx+(R()-.5)*w*0.8,1,w-1), cy+(R()-.5)*26]); strands.push(pts); }
+    for(let i=0;i<4;i++){ let x=6+R()*(w-12), y=edge-dir*10; const pts=[[x,y]];
+      for(let k=0;k<4;k++){ x+=(R()-.5)*10; y+=dir*(3+R()*3); pts.push([x,y]); } strands.push(pts); }
+    const cols=[COL.pale,COL.pale,COL.pale,COL.cream,COL.sage,COL.tan];
+    g.lineCap='round'; g.lineJoin='round'; g.shadowColor='rgba(221,229,182,.55)'; g.shadowBlur=5;
+    for(const pts of strands){ if(pts.length<2) continue; g.strokeStyle=cols[(R()*cols.length)|0]; g.lineWidth=1.05+R()*0.6; g.globalAlpha=0.85;
+      g.beginPath(); smoothPath(g,pts); g.stroke(); }
+    g.shadowBlur=0; g.globalAlpha=1;
+    // little dew drops caught in the knot
+    for(let i=0;i<5;i++){ g.beginPath(); g.arc(4+R()*(w-8),edge-dir*(8+R()*20),1.3,0,Math.PI*2); g.fillStyle=COL.white; g.fill(); }
+    if(R()<0.75){ const s=strands[(R()*11)|0], p=s[(s.length*0.6)|0]||s[0];
+      g.beginPath(); g.arc(p[0],p[1],3.8,0,Math.PI*2); g.fillStyle=COL.tan; g.fill(); g.lineWidth=1; g.strokeStyle=COL.cream; g.stroke(); }
+  },
+  ground(t,dist){
+    t.fillStyle='#3F3A2C'; t.fillRect(-50,GY,VW+100,VH-GY+200);
+    t.fillStyle='#5A5E3A'; t.fillRect(-50,GY,VW+100,4);
+    t.strokeStyle='#5A5E3A'; t.lineWidth=2; t.lineCap='round';
+    for(let x=-(dist%46)-46;x<VW+50;x+=46){ t.beginPath(); t.moveTo(x,GY+16); t.lineTo(x+5,GY+10); t.moveTo(x+9,GY+16); t.lineTo(x+12,GY+9); t.stroke(); }
+    // puddle glints
+    t.fillStyle='rgba(221,229,182,.18)'; for(let x=-(dist%170)-170;x<VW+200;x+=170){ t.beginPath(); t.ellipse(x+60,GY+30,26,3,0,0,Math.PI*2); t.fill(); }
+  },
+  fx(t){
+    t.strokeStyle='rgba(221,229,182,.3)'; t.lineWidth=1.1; t.lineCap='round'; t.beginPath();
+    for(const d of this.rain){ const x=d.x*SW, y=d.y*SH; t.moveTo(x,y); t.lineTo(x-d.l*0.3,y+d.l); } t.stroke();
+    if(this.flashT>0){ t.fillStyle=COL.white; t.globalAlpha=this.flashT*0.3; t.fillRect(0,0,SW,SH); t.globalAlpha=1; }
+  }
+};
+
+const INF_LEVELS=[
+  { id:'infinite', name:'Original', tab:'Original', short:'INFINITE', theme:null, blurb:'String tangles, faster and faster', diff:t=>diffInf(t) },
+  // tunnel: gap = tunnel height, spacing = distance between bends, shift = how far the centre can move per bend
+  { id:'tunnel', name:'String Tunnel', tab:'Tunnel', short:'TUNNEL', theme:MEADOW, step:12, kind:'tunnel',
+    blurb:'A winding tunnel of tangled kendamas',
+    diff(t){ const i=t/this.step; return {
+      // gap = typical tunnel height (each bend varies it ×0.72–1.4, never under 150); shift = swing per bend.
+      // tunSpawn stretches spacing whenever a swing would be too steep to climb.
+      speed:Math.min(200+10*i,370), gap:Math.max(170,260-8*i), spacing:Math.max(200,280-6*i), shift:Math.min(240,130+10*i),
+      grav:1850, jump:470, maxFall:820, spin:7.4+0.18*Math.min(i,12), bob:0, bobF:0 }; } },
+  { id:'storm', name:'Midnight Storm', tab:'Storm', short:'STORM', theme:STORM, step:14,
+    blurb:'Fast, tight, swaying gaps in the rain',
+    diff(t){ const i=t/this.step, o=Math.min(i,10); return {
+      speed:Math.min(255+12*i,560), gap:Math.max(138,205-6*i), spacing:Math.max(210,300-7*i), shift:Math.min(330,150+14*i),
+      grav:2050+o*10, jump:500+o*2, maxFall:900, spin:8.4+0.25*i, bob:Math.min(90,50+5*i), bobF:Math.min(2.6,1.8+0.08*i) }; } }
+];
+// thunder rumble for the storm level
+SFX.thunder=function(){ if(!this.ac) return; const a=this.ac,t=a.currentTime;
+  for(let k=0;k<3;k++){ const n=a.createBufferSource(); n.buffer=this.noise; n.playbackRate.value=0.5;
+    const f=a.createBiquadFilter(); f.type='lowpass'; f.frequency.value=260-k*50;
+    const g=a.createGain(); g.gain.setValueAtTime(0.0001,t+k*0.18); g.gain.exponentialRampToValueAtTime(0.3-k*0.07,t+k*0.18+0.05); g.gain.exponentialRampToValueAtTime(0.0001,t+k*0.18+0.9);
+    n.connect(f).connect(g).connect(this.master); n.start(t+k*0.18); n.stop(t+k*0.18+1.0); } };
+
 // ------------------------------------------------------------------ game state
 const LEVELS=10, LEVEL_SECONDS=30;
 function diff(L){ const i=L-1; return {
@@ -420,7 +675,11 @@ function diffInf(t){ const i=t/INF_STEP, over=Math.max(0,i-9); return {
   grav:1950+over*25, jump:485+over*6, maxFall:860+over*12, spin:7.6+0.2*i }; }
 // Runtime limits mirrored from the score server, so every run the game reports is one it will accept.
 const RUN_RULES={minGap:50, window:2000, windowMax:12, maxRate:6};
-let mode='classic', run=null, runT=0, nextObsX=0, lastGy=0, infBest=store.get('tb_inf_best',0);
+let mode='classic', run=null, runT=0, nextObsX=0, lastGy=0, inf=INF_LEVELS[0];
+const SPIKE_PITCH=1.06;   // tap pitch multiplier when the spike side of the ken is tapped
+const infKey=l=>l.id==='infinite'?'tb_inf_best':'tb_inf_best_'+l.id, infBest=(l=inf)=>store.get(infKey(l),0);
+const theme=()=>mode==='infinite'?inf.theme:null;
+function syncTheme(){ const th=theme(), dark=!!(th&&th.dark); document.body.classList.toggle('dark',dark); document.querySelector('meta[name=theme-color]').content=dark?COL.night:COL.cream; }
 let state='menu', paused=false, level=1, taps=0, best=store.get('tb_best',1);
 let D=diff(1), dist=0, finishX=0, obstacles=[], parts=[], shake=0, timer=0, failReason='', flash=0;
 const P={y:300,vy:0,ang:Math.PI,spin:0,tOff:36,lungeT:9,lungeSide:1,lungeFrom:0,tx:0,ty:0,tvy:0,tvx:0,dead:false};
@@ -443,19 +702,33 @@ function resetPlayer(){
   P.tx=PX; P.ty=P.y+P.tOff;
 }
 function startInfinite(){
-  mode='infinite'; run=null; runT=0; D=diffInf(0); obstacles=[]; finishX=Infinity; nextObsX=440; lastGy=GY*0.48;
-  resetPlayer(); state='ready'; showMsg('Infinite Tap','Tap to toss'); updateHud();
+  mode='infinite'; run=null; runT=0; D=inf.diff(0); obstacles=[]; finishX=Infinity; nextObsX=440; lastGy=GY*0.48;
+  resetPlayer(); if(inf.theme) inf.theme.reset();
+  if(inf.kind==='tunnel'){ tunReset(); tunSpawn(); } else tun=null;   // after resetPlayer: needs dist=0
+  syncTheme(); state='ready'; showMsg(inf.theme?inf.name:'Infinite Tap','Tap to toss'); updateHud();
 }
+const gapDy=o=>o.amp?o.amp*Math.sin(runT*o.f+o.ph):0;   // how far a drifting gap is from its resting place
 function spawnInfinite(){
+  if(inf.kind==='tunnel'){ tunSpawn(); return; }
   while(nextObsX<dist+VW+400){
-    lastGy=clamp(lastGy+rand(-D.shift,D.shift),60+D.gap/2,GY-50-D.gap/2);
-    obstacles.push({x:nextObsX,w:56,gapTop:lastGy-D.gap/2,gapBot:lastGy+D.gap/2,seed:(Math.random()*1e9)|0,img:null});
+    const amp=D.bob||0;
+    lastGy=clamp(lastGy+rand(-D.shift,D.shift),60+D.gap/2+amp,GY-50-D.gap/2-amp);
+    obstacles.push({x:nextObsX,w:56,gapTop:lastGy-D.gap/2,gapBot:lastGy+D.gap/2,amp,f:D.bobF||0,ph:rand(0,Math.PI*2),seed:(Math.random()*1e9)|0,img:null});
     nextObsX+=D.spacing*rand(0.92,1.08);
   }
   if(obstacles.length&&obstacles[0].x<dist-PX-300) obstacles=obstacles.filter(o=>o.x>=dist-PX-300);
 }
+// half of a themed obstacle, with room to drift by ±amp
+function renderThemePart(o,top){
+  const pad=26, w=o.w, y0=top?-40-o.amp:o.gapBot, y1=top?o.gapTop:GY+6+o.amp, h=y1-y0;
+  const cnv=document.createElement('canvas');
+  cnv.width=Math.ceil((w+pad*2)*K*DPR); cnv.height=Math.ceil((h+pad*2)*K*DPR);
+  const g=cnv.getContext('2d'); g.scale(K*DPR,K*DPR); g.translate(pad,pad);
+  inf.theme.part(g,w,h,top,mulberry(o.seed+(top?11:23)));
+  return {cnv, x:-pad, y:y0-pad, w:w+pad*2, h:h+pad*2};
+}
 function startLevel(){
-  mode='classic'; buildLevel(level); resetPlayer();
+  mode='classic'; tun=null; syncTheme(); buildLevel(level); resetPlayer();
   state='ready'; if(level>best){best=level; store.set('tb_best',best);}
   showMsg(`Level ${level}`, level===1?'Tap to toss':'Tap to toss'); updateHud();
 }
@@ -472,8 +745,9 @@ function onTap(){
 function toss(){
   state='play'; hideMsg(); P.vy=-D.jump*1.05; P.spin=D.spin; SFX.toss();
   if(mode==='infinite'){ // ask the score server to start timing this run
-    const r=run={t0:performance.now(),taps:[],last:-1e9,end:0,sessionId:null,session:null};
-    r.session=apiCall('/api/session',{}).then(j=>{ r.sessionId=j.session; return j.session; }).catch(()=>null);
+    const r=run={t0:performance.now(),taps:[],last:-1e9,end:0,level:inf,sessionId:null,session:null};
+    // a server that doesn't know this level would file the run on the original board, so don't use its session
+    r.session=apiCall('/api/session',{level:r.level.id}).then(j=>{ if((j.level||'infinite')!==r.level.id) return null; r.sessionId=j.session; return j.session; }).catch(()=>null);
   }
 }
 // In Infinite, a tap scores only if it's one a human could make (and not while pinned to the ceiling).
@@ -488,22 +762,25 @@ function sideTap(){
   const side=P.spin>0?1:-1;               // clockwise -> hit on the right side
   const scored=mode!=='infinite'||countInfTap();
   P.lungeSide=side; P.lungeT=0; P.vy=-D.jump; P.spin=-P.spin; if(scored){ taps++; updateHud(); }
-  SFX.tap(rand(0.97,1.03));
+  // the spike points toward world (sin ang, -cos ang); struck on the side it leans to, the ken rings slightly higher
+  SFX.tap(Math.sign(Math.sin(P.ang))===side?SPIKE_PITCH:1);
+  const sparks=theme()?theme().sparks:[COL.tan,COL.cream];
   const [bx,by]=kenBottom(PX,P.y,P.ang,KS);
-  for(let i=0;i<6;i++) parts.push({sp:'side',x:PX+side*7,y:by,vx:rand(-60,60)+side*40,vy:rand(-40,40),life:0,max:rand(.25,.45),r:rand(1.2,2.4),col:i%2?COL.cream:COL.tan});
+  for(let i=0;i<6;i++) parts.push({sp:'side',x:PX+side*7,y:by,vx:rand(-60,60)+side*40,vy:rand(-40,40),life:0,max:rand(.25,.45),r:rand(1.2,2.4),col:sparks[i%sparks.length]});
 }
 cv.addEventListener('pointerdown',e=>{ e.preventDefault(); onTap(); });
 let overlayShownAt=0;
 window.addEventListener('keydown',e=>{
   const k=e.key;
   if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')) return;
+  if((k===' '||k==='Enter')&&e.target.closest&&e.target.closest('.seg')) return;   // let the leaderboard switch work by keyboard
   if(k===' '||k==='ArrowUp'||k==='w'||k==='W'){ e.preventDefault(); if(e.repeat) return;
     const ov=visibleOverlay(); if(ov){ if(k===' ') overlayPrimary(ov); return; } onTap(); }
   else if(k==='Enter'){ const ov=visibleOverlay(); if(ov){ e.preventDefault(); overlayPrimary(ov); } }
   else if(k==='p'||k==='P'||k==='Escape'){ togglePause(); }
   else if(k==='m'||k==='M'){ toggleMute(); }
 });
-function visibleOverlay(){ return ['menu','pauseMenu','failMenu','winMenu','scoresMenu','infMenu'].map($).find(el=>!el.classList.contains('hidden')); }
+function visibleOverlay(){ return ['scoresMenu','levelMenu','menu','pauseMenu','failMenu','winMenu','infMenu'].map($).find(el=>!el.classList.contains('hidden')); }
 // Space/Enter press the overlay's visible primary button, but not in the first moments after it appears
 // (so mashing keys at the moment of a crash doesn't skip the game-over screen or the name entry).
 function overlayPrimary(ov){
@@ -515,7 +792,7 @@ function overlayPrimary(ov){
 // ------------------------------------------------------------------ UI wiring
 function updateHud(){
   $('taps').textContent=taps;
-  if(mode==='infinite'){ $('lvlLbl').textContent='INFINITE'; $('lvl').textContent=''; $('bestLbl').textContent=`BEST ${Math.max(infBest,taps)}`; }
+  if(mode==='infinite'){ $('lvlLbl').textContent=inf.short; $('lvl').textContent=''; $('bestLbl').textContent=`BEST ${Math.max(infBest(),taps)}`; }
   else { $('lvlLbl').textContent='LEVEL '; $('lvl').textContent=level; $('bestLbl').textContent=`BEST L${best}`; }
 }
 function showMsg(t,s){ $('msgTitle').textContent=t; $('msgSub').textContent=s; $('msg').classList.remove('hidden'); }
@@ -526,16 +803,22 @@ function toggleMute(){ SFX.setMuted(!SFX.muted); syncMute(); }
 function syncMute(){ $('sndOn').classList.toggle('hidden',SFX.muted); $('sndOff').classList.toggle('hidden',!SFX.muted); $('pauseMuteBtn').textContent=`Sound: ${SFX.muted?'Off':'On'}`; }
 function canPause(){ return ['ready','play','toPov','pov'].includes(state); }
 function togglePause(){ if(!canPause()) return; paused=!paused;
-  if(paused){ $('pauseBest').textContent=mode==='infinite'?`Best: ${infBest} taps`:bestText(); $('restartBtn').textContent=mode==='infinite'?'Restart':'Restart from Level 1'; show('pauseMenu'); }
+  if(paused){ $('pauseBest').textContent=mode==='infinite'?`Best: ${infBest()} taps`:bestText(); $('restartBtn').textContent=mode==='infinite'?'Restart':'Restart from Level 1'; show('pauseMenu'); }
   else hide('pauseMenu'); }
-function menuText(){ $('menuBest').textContent=`10 levels + skill shots · best L${best}`; $('menuInfBest').textContent=infBest?`Endless · your best ${infBest} taps`:'Endless. Every tap scores.'; }
+function menuText(){ $('menuBest').textContent=`10 levels + skill shots · best L${best}`; }
+function openLevels(){
+  $('levelList').innerHTML=INF_LEVELS.map((l,i)=>`<button class="btn" data-i="${i}">${l.name}<small>${l.blurb}${infBest(l)?` · best ${infBest(l)}`:''}</small></button>`).join('');
+  hide('menu'); show('levelMenu');
+}
+$('levelList').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; SFX.init(); SFX.click(); inf=INF_LEVELS[+b.dataset.i]; hide('levelMenu'); startInfinite(); };
+$('levelBack').onclick=()=>{ SFX.init(); SFX.click(); hide('levelMenu'); show('menu'); };
 function toTitle(){
-  paused=false; ['pauseMenu','failMenu','winMenu','infMenu','scoresMenu'].forEach(hide); hideMsg(); pov=null;
-  mode='classic'; level=1; buildLevel(1); resetPlayer(); state='menu'; updateHud(); menuText(); show('menu');
+  paused=false; ['pauseMenu','failMenu','winMenu','infMenu','scoresMenu','levelMenu'].forEach(hide); hideMsg(); pov=null;
+  mode='classic'; tun=null; syncTheme(); level=1; buildLevel(1); resetPlayer(); state='menu'; updateHud(); menuText(); show('menu');
 }
 function restartMode(){ mode==='infinite'?startInfinite():newRun(); }
 $('playBtn').onclick=()=>{ SFX.init(); SFX.click(); hide('menu'); newRun(); };
-$('infBtn').onclick=()=>{ SFX.init(); SFX.click(); hide('menu'); startInfinite(); };
+$('infBtn').onclick=()=>{ SFX.init(); SFX.click(); openLevels(); };
 $('scoresBtn').onclick=()=>{ SFX.init(); SFX.click(); openScores(); };
 $('scoresBack').onclick=()=>{ SFX.click(); hide('scoresMenu'); };
 $('pauseTitleBtn').onclick=$('failTitleBtn').onclick=$('winTitleBtn').onclick=$('infTitleBtn').onclick=()=>{ SFX.init(); SFX.click(); toTitle(); };
@@ -569,23 +852,38 @@ function renderScores(el,top,meName,meRank){
   el.innerHTML=top.length?top.map(r=>`<li class="${r.rank===meRank&&r.name===meName?'me':''}"><span class="rk">${r.rank}</span><span class="nm">${esc(r.name)}</span><span class="sc">${r.score}</span></li>`).join('')
     :'<li><span></span><span class="nm">No scores yet. Be the first!</span><span></span></li>';
 }
-async function openScores(){
-  const list=$('scoresList'), note=$('scoresNote'); list.innerHTML=''; note.className='note'; note.textContent='Loading…'; show('scoresMenu');
-  try{ const j=await apiCall('/api/scores'); renderScores(list,j.top); note.textContent=''; }
-  catch(e){ note.className='note err'; note.textContent='High scores are offline right now. Try again in a bit.'; }
+async function fetchBoard(l){
+  const j=await apiCall('/api/scores?level='+l.id);
+  if((j.level||'infinite')!==l.id) throw new Error('That board isn\'t available yet.');   // server older than this page
+  return j;
+}
+let board=null;   // the level whose scores are showing
+$('boardSwitch').insertAdjacentHTML('beforeend',INF_LEVELS.map((l,i)=>`<button type="button" data-i="${i}" aria-label="${l.name}">${l.tab}</button>`).join(''));
+$('boardSwitch').onclick=e=>{ const b=e.target.closest('button'); if(b){ SFX.init(); SFX.click(); showBoard(INF_LEVELS[+b.dataset.i]); } };
+function openScores(){ board=null; show('scoresMenu'); showBoard(inf); }
+async function showBoard(l){
+  if(l===board) return; board=l;
+  const sw=$('boardSwitch'), list=$('scoresList'), note=$('scoresNote');
+  sw.style.setProperty('--i',INF_LEVELS.indexOf(l));
+  for(const b of sw.querySelectorAll('button')) b.setAttribute('aria-pressed',INF_LEVELS[+b.dataset.i]===l);
+  $('scoresTag').textContent=`${l.name} · top 20`;
+  list.innerHTML=''; note.className='note'; note.textContent='Loading…';
+  try{ const j=await fetchBoard(l); if(board!==l) return; renderScores(list,j.top); note.textContent=''; }
+  catch(e){ if(board===l){ board=null; note.className='note err'; note.textContent='High scores are offline right now. Try again in a bit.'; } }
 }
 const NAME_RE=/^[A-Za-z0-9]+( [A-Za-z0-9]+)*$/;
 async function showInfOver(){
   state='over'; const r=run, score=taps, [t]=FAIL_TEXT[failReason]||['Oops!'];
-  if(score>infBest){ infBest=score; store.set('tb_inf_best',infBest); }
+  const bestNow=Math.max(infBest(),score); store.set(infKey(inf),bestNow);
+  $('infTag').textContent=inf.id==='infinite'?'infinite tap':`infinite tap · ${inf.name}`;
   $('infTitle').textContent=t; $('infScore').textContent=score;
-  $('infBest').textContent=`${score===1?'tap':'taps'} · your best ${infBest}`;
+  $('infBest').textContent=`${score===1?'tap':'taps'} · your best ${bestNow}`;
   const form=$('nameForm'), list=$('infList'), note=$('infNote');
   form.classList.add('hidden'); list.classList.add('hidden'); note.className='note'; note.textContent=score?'Checking the high-score board…':'';
   show('infMenu'); updateHud();
   if(!score||!r) return;
   try{
-    const j=await apiCall('/api/scores'); if(run!==r) return;
+    const j=await fetchBoard(r.level); if(run!==r) return;
     const top=j.top, cut=top.length<20?0:top[top.length-1].score;
     if(score>cut){
       const sid=await r.session;
@@ -625,7 +923,7 @@ function sideUpdate(dt){
   if(state==='ready'){
     timer+=dt; P.y=GY*0.44+Math.sin(timer*2.2)*6;
   } else if(state==='play'||state==='toPov'){
-    if(mode==='infinite'&&state==='play'){ runT+=dt; const sp=Math.sign(P.spin)||1; D=diffInf(runT); P.spin=sp*D.spin; spawnInfinite(); }
+    if(mode==='infinite'&&state==='play'){ runT+=dt; const sp=Math.sign(P.spin)||1; D=inf.diff(runT); P.spin=sp*D.spin; spawnInfinite(); }
     P.vy=Math.min(P.vy+D.grav*dt,D.maxFall); P.y+=P.vy*dt; P.ang+=P.spin*dt;
     if(P.y<34){P.y=34; if(P.vy<0)P.vy=0;}
     dist+=D.speed*dt;
@@ -658,11 +956,12 @@ function circRect(cx,cy,r,x0,y0,x1,y1){ const nx=clamp(cx,x0,x1), ny=clamp(cy,y0
 function checkHit(){
   // ground (tama is lowest)
   if(P.ty+TAMA_R>GY-2 || P.y+30>GY){ die('ground'); return true; }
+  const circles=KEN_HIT.map(([lx,ly,r])=>{const p=kenPt(lx,ly,PX,P.y,P.ang,KS); return [p[0],p[1],r*KS*0.9];});
+  circles.push([P.tx,P.ty,TAMA_R*0.88]);
+  if(tun){ if(circles.some(c=>tunHit(...c))){ die('tangle'); return true; } return false; }
   for(const o of obstacles){
     const sx=o.x-dist+PX; if(sx>PX+80||sx+o.w<PX-80) continue;
-    const x0=sx+5, x1=sx+o.w-5, topY=o.gapTop-3, botY=o.gapBot+3;
-    const circles=KEN_HIT.map(([lx,ly,r])=>{const p=kenPt(lx,ly,PX,P.y,P.ang,KS); return [p[0],p[1],r*KS*0.9];});
-    circles.push([P.tx,P.ty,TAMA_R*0.88]);
+    const dy=gapDy(o), x0=sx+5, x1=sx+o.w-5, topY=o.gapTop+dy-3, botY=o.gapBot+dy+3;
     for(const [cx,cy,r] of circles){
       if(circRect(cx,cy,r,x0,-100,x1,topY)||circRect(cx,cy,r,x0,botY,x1,GY+50)){ die('tangle'); return true; }
     }
@@ -679,11 +978,13 @@ function startToPov(){ state='toPov'; timer=0; SFX.whoosh(); }
 // ------------------------------------------------------------------ side-scroll render
 function drawSide(zoom=1){
   const t=ctx; t.setTransform(DPR,0,0,DPR,0,0);
+  const th=theme();
   // sky
-  const g=t.createLinearGradient(0,0,0,SH); g.addColorStop(0,'#E6EAC9'); g.addColorStop(0.75,COL.cream); t.fillStyle=g; t.fillRect(0,0,SW,SH);
+  if(th) th.sky(t); else { const g=t.createLinearGradient(0,0,0,SH); g.addColorStop(0,'#E6EAC9'); g.addColorStop(0.75,COL.cream); t.fillStyle=g; t.fillRect(0,0,SW,SH); }
   let sx=0,sy=0; if(shake>0){ sx=rand(-1,1)*shake*16; sy=rand(-1,1)*shake*16; }
   const pyScreen=P.y*K;
   t.setTransform(DPR*K*zoom,0,0,DPR*K*zoom, DPR*(PX*K*(1-zoom)+sx), DPR*(pyScreen*(1-zoom)+sy));
+  if(th) th.back(t,dist); else {
   // sun
   const sg=t.createRadialGradient(VW*0.78,120,10,VW*0.78,120,220); sg.addColorStop(0,'rgba(251,248,236,.95)'); sg.addColorStop(1,'rgba(251,248,236,0)');
   t.fillStyle=sg; t.fillRect(VW*0.78-220,-100,440,440);
@@ -695,11 +996,14 @@ function drawSide(zoom=1){
   }
   hills(dist*0.25,GY-120,40,0.004,COL.pale);
   hills(dist*0.5+500,GY-55,30,0.007,'#C7D39B');
+  }
+  if(tun) drawTunnel(t);
   // obstacles
   for(const o of obstacles){
     const x=o.x-dist+PX; if(x>VW/zoom+80||x+o.w<-80) { if(x+o.w<-200) o.img=null; continue; }
-    if(!o.img) o.img=[renderTanglePart(o,true),renderTanglePart(o,false)];
-    for(const p of o.img) t.drawImage(p.cnv,x+p.x,p.y,p.w,(p.cnv.height/(K*DPR)));
+    if(!o.img){ const part=th?renderThemePart:renderTanglePart; o.img=[part(o,true),part(o,false)]; }
+    const dy=gapDy(o);
+    for(const p of o.img) t.drawImage(p.cnv,x+p.x,p.y+dy,p.w,(p.cnv.height/(K*DPR)));
   }
   // finish line
   const fx=finishX-dist+PX;
@@ -708,17 +1012,34 @@ function drawSide(zoom=1){
     t.fillStyle=COL.brown; t.font=`900 15px ${FONT}`; t.textAlign='center'; t.save(); t.translate(fx+22,120); t.rotate(Math.PI/2); t.fillText('FINISH',0,0); t.restore();
   }
   // ground
+  if(th) th.ground(t,dist); else {
   t.fillStyle=COL.sage; t.fillRect(-50,GY,VW+100,VH-GY+200);
   t.fillStyle=COL.sageDark; t.fillRect(-50,GY,VW+100,4);
   t.strokeStyle=COL.sageDeep; t.lineWidth=2; t.lineCap='round';
   for(let x=-(dist%46)-46;x<VW+50;x+=46){ t.beginPath(); t.moveTo(x,GY+16); t.lineTo(x+5,GY+10); t.moveTo(x+9,GY+16); t.lineTo(x+12,GY+9); t.stroke(); }
+  }
   // player
   const unit=K*zoom;
   const [sxp,syp]=kenPt(KEN_SHAPE.hole[0],KEN_SHAPE.hole[1],PX,P.y,P.ang,KS);
-  drawString(t,sxp,syp,P.tx,P.ty,105,1.1/unit*1.2);
+  drawString(t,sxp,syp,P.tx,P.ty,105,1.1/unit*1.2,0.75,th?th.string:COL.brown);
   drawTama(t,P.tx,P.ty,TAMA_R,state==='ready'?-Math.PI/2:-Math.PI/2,unit,1.6);
   drawKen(t,PX,P.y,P.ang,KS,unit,1.6);
   drawParts('side');
+  if(th){ t.setTransform(DPR,0,0,DPR,0,0); th.fx(t); }
+}
+// ------------------------------------------------------------------ title-screen kendama
+// The tama taps the ken's base each time, so the ken half-flips to the right, then back to the left.
+function drawTitleKen(now){
+  const c=$('titleKen'), w=112, h=136;
+  if(c.width!==Math.round(w*DPR)){ c.width=Math.round(w*DPR); c.height=Math.round(h*DPR); }
+  const g=c.getContext('2d'); g.setTransform(DPR,0,0,DPR,0,0); g.clearRect(0,0,w,h);
+  const beat=1.1, n=Math.floor(now/1000/beat), u=now/1000/beat-n, right=n%2===0;   // right: base swings over from left to right
+  const s=0.92, r=12.6, x=w/2, y=82-4*30*u*(1-u);
+  const ang=Math.PI/2+Math.PI*(right?u:1-u);                                       // PI/2: base points left, 3PI/2: base points right
+  const reach=29.5*s, e=easeInOut(u), tx=x+(right?1:-1)*lerp(-reach,reach,e), ty=82+9.2*s+r+9*Math.pow(Math.sin(Math.PI*u),0.6);
+  const [hx,hy]=kenPt(KEN_SHAPE.hole[0],KEN_SHAPE.hole[1],x,y,ang,s);
+  drawString(g,hx,hy,tx,ty-r*0.72,96,1.3);
+  drawTama(g,tx,ty,r,-Math.PI/2,1,1.6); drawKen(g,x,y,ang,s,1,1.6);
 }
 function hills(off,base,amp,f,col){
   const t=ctx; t.fillStyle=col; t.beginPath(); t.moveTo(-60,GY+5);
@@ -1087,6 +1408,7 @@ function update(dt){
     if(timer>0.85){ enterPov(); }
     return;
   }
+  const th=theme(); if(th) th.update(dt,state==='play');
   if(state==='ready'||state==='play'||state==='dying'||state==='menu') sideUpdate(state==='menu'?0:dt);
   if(state==='menu'){ timer+=dt; P.y=GY*0.44+Math.sin(timer*2.2)*6; const t=tamaPos(); P.tx=t[0]; P.ty=t[1]; }
   updateParts(dt);
@@ -1097,6 +1419,7 @@ function render(){
     ctx.setTransform(DPR,0,0,DPR,0,0); const lb=SH*0.075*u; ctx.fillStyle=COL.night; ctx.fillRect(0,0,SW,lb); ctx.fillRect(0,SH-lb,SW,lb);
     if(timer>0.62){ ctx.fillStyle=COL.white; ctx.globalAlpha=clamp((timer-0.62)/0.23,0,1); ctx.fillRect(0,0,SW,SH); ctx.globalAlpha=1; } }
   else drawSide(1);
+  if(state==='menu') drawTitleKen(performance.now());
   if(flash>0){ ctx.setTransform(DPR,0,0,DPR,0,0); ctx.fillStyle=COL.white; ctx.globalAlpha=Math.min(1,flash); ctx.fillRect(0,0,SW,SH); ctx.globalAlpha=1; }
 }
 

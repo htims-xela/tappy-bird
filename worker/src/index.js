@@ -1,8 +1,8 @@
 // Tappy Bird score service — Cloudflare Worker + D1.
 //
-//  POST /api/session            start an infinite run (server records the start time)
+//  POST /api/session            start an infinite run: {level} (server records the start time and level)
 //  POST /api/score              submit {session, name, score, taps[], duration}
-//  GET  /api/scores             top 20
+//  GET  /api/scores?level=ID    top 20 for one level (default: infinite)
 //  GET  /admin                  private admin page (key goes in the link's #fragment, never the query)
 //  GET  /api/admin/scores       admin list        (Authorization: Bearer <ADMIN_KEY>)
 //  DELETE /api/admin/scores/:id admin delete
@@ -10,8 +10,11 @@
 // Secrets: ADMIN_KEY, IP_SALT.  Vars: ALLOWED_ORIGINS (comma separated).
 import { checkName } from "./names.js";
 
+// Each Infinite Tap level has its own board. "infinite" is the original, and the default for older clients.
+const DEFAULT_LEVEL = "infinite";
+const LEVELS = [DEFAULT_LEVEL, "tunnel", "storm"];
 const TOP_N = 20;
-const KEEP_ROWS = 500;                    // prune the scores table beyond this many rows
+const KEEP_ROWS = 500;                    // prune each level's scores beyond this many rows
 const SESSION_MAX_AGE = 3 * 3600e3;       // a run must be submitted within 3 h of starting
 const SESSIONS_PER_HOUR = 120;            // per hashed IP
 const SUBMITS_PER_HOUR = 30;              // per hashed IP
@@ -38,7 +41,9 @@ export default {
       if (url.pathname.startsWith("/api/admin/")) return await admin(req, env, url);
 
       if (url.pathname === "/api/scores" && req.method === "GET") {
-        return json({ top: await topScores(env) }, 200, { ...cors, "Cache-Control": "public, max-age=10" });
+        const level = url.searchParams.get("level") ?? DEFAULT_LEVEL;
+        if (!LEVELS.includes(level)) return json({ error: "Unknown level." }, 400, cors);
+        return json({ level, top: await topScores(env, level) }, 200, { ...cors, "Cache-Control": "public, max-age=10" });
       }
       if (url.pathname === "/api/session" && req.method === "POST") {
         if (!originAllowed(origin, env)) return json({ error: "Origin not allowed." }, 403, cors);
@@ -94,27 +99,31 @@ async function readJson(req) {
 }
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
-async function topScores(env, n = TOP_N) {
+async function topScores(env, level, n = TOP_N) {
   const { results } = await env.DB.prepare(
-    "SELECT name, score, created_at FROM scores ORDER BY score DESC, created_at ASC, id ASC LIMIT ?"
-  ).bind(n).all();
+    "SELECT name, score, created_at FROM scores WHERE level = ? ORDER BY score DESC, created_at ASC, id ASC LIMIT ?"
+  ).bind(level, n).all();
   return results.map((r, i) => ({ rank: i + 1, name: r.name, score: r.score, at: r.created_at }));
 }
 
 // ------------------------------------------------------------------ sessions
 async function startSession(req, env, cors, ctx) {
+  let body;
+  try { body = await readJson(req); } catch (e) { return json({ error: e.message }, e.status || 400, cors); }
+  const level = body?.level ?? DEFAULT_LEVEL;
+  if (!LEVELS.includes(level)) return json({ error: "Unknown level." }, 400, cors);
   const now = Date.now(), ih = await ipHash(req, env);
   const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE ip_hash = ? AND started_at > ?")
     .bind(ih, now - 3600e3).first();
   if (n >= SESSIONS_PER_HOUR) return json({ error: "Too many runs, try again later." }, 429, cors);
   const id = crypto.randomUUID();
-  await env.DB.prepare("INSERT INTO sessions (id, started_at, ip_hash) VALUES (?, ?, ?)").bind(id, now, ih).run();
+  await env.DB.prepare("INSERT INTO sessions (id, started_at, ip_hash, level) VALUES (?, ?, ?, ?)").bind(id, now, ih, level).run();
   // housekeeping, off the response path
   ctx.waitUntil(env.DB.batch([
     env.DB.prepare("DELETE FROM sessions WHERE started_at < ?").bind(now - 24 * 3600e3),
     env.DB.prepare("DELETE FROM submits WHERE at < ?").bind(now - 3600e3),
   ]));
-  return json({ session: id }, 200, cors);
+  return json({ session: id, level }, 200, cors);
 }
 
 // ------------------------------------------------------------------ score submission
@@ -158,27 +167,28 @@ async function submitScore(req, env, cors) {
   if (typeof body.session !== "string" || body.session.length > 64) return json({ error: "Invalid session." }, 400, cors);
   // claim the session atomically: it can only ever be used once
   const sess = await env.DB.prepare(
-    "UPDATE sessions SET used = 1 WHERE id = ? AND used = 0 AND started_at > ? RETURNING started_at"
+    "UPDATE sessions SET used = 1 WHERE id = ? AND used = 0 AND started_at > ? RETURNING started_at, level"
   ).bind(body.session, now - SESSION_MAX_AGE).first();
   if (!sess) return json({ error: "This run can't be submitted (expired or already used)." }, 400, cors);
 
+  const level = sess.level;               // fixed when the run started, so a run can't be moved to another board
   const problem = validateRun(body, now - sess.started_at);
   if (problem) return json({ error: problem }, 400, cors);
 
   // every accepted run is its own entry, so one player can hold several spots
   const ins = await env.DB.prepare(
-    "INSERT INTO scores (name, name_key, score, duration_ms, created_at, ip_hash) VALUES (?, ?, ?, ?, ?, ?) RETURNING id"
-  ).bind(nm.name, nm.key, body.score, Math.round(body.duration), now, ih).first();
+    "INSERT INTO scores (name, name_key, score, duration_ms, created_at, ip_hash, level) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id"
+  ).bind(nm.name, nm.key, body.score, Math.round(body.duration), now, ih, level).first();
 
   await env.DB.prepare(
-    "DELETE FROM scores WHERE id NOT IN (SELECT id FROM scores ORDER BY score DESC, created_at ASC, id ASC LIMIT ?)"
-  ).bind(KEEP_ROWS).run();
+    "DELETE FROM scores WHERE level = ? AND id NOT IN (SELECT id FROM scores WHERE level = ? ORDER BY score DESC, created_at ASC, id ASC LIMIT ?)"
+  ).bind(level, level, KEEP_ROWS).run();
 
   const r = await env.DB.prepare(
-    "SELECT COUNT(*) + 1 AS r FROM scores WHERE score > ? OR (score = ? AND (created_at < ? OR (created_at = ? AND id < ?)))"
-  ).bind(body.score, body.score, now, now, ins.id).first();
+    "SELECT COUNT(*) + 1 AS r FROM scores WHERE level = ? AND (score > ? OR (score = ? AND (created_at < ? OR (created_at = ? AND id < ?))))"
+  ).bind(level, body.score, body.score, now, now, ins.id).first();
   const rank = r.r, kept = false;
-  return json({ ok: true, rank, keptPrevious: kept, top: await topScores(env) }, 200, cors);
+  return json({ ok: true, rank, keptPrevious: kept, level, top: await topScores(env, level) }, 200, cors);
 }
 
 // ------------------------------------------------------------------ admin
@@ -195,8 +205,8 @@ async function admin(req, env, url) {
   if (!(await adminAuthorized(req, env))) return json({ error: "Unauthorized." }, 401, noStore);
   if (url.pathname === "/api/admin/scores" && req.method === "GET") {
     const { results } = await env.DB.prepare(
-      "SELECT id, name, score, duration_ms, created_at FROM scores ORDER BY score DESC, created_at ASC, id ASC LIMIT 200"
-    ).all();
+      "SELECT id, level, name, score, duration_ms, created_at FROM scores ORDER BY level ASC, score DESC, created_at ASC, id ASC LIMIT ?"
+    ).bind(KEEP_ROWS * LEVELS.length).all();
     return json({ scores: results }, 200, noStore);
   }
   const m = url.pathname.match(/^\/api\/admin\/scores\/(\d+)$/);
@@ -223,7 +233,7 @@ button.del{background:#e9c4b8}#msg{min-height:1.5em;font-weight:700}
 @media(max-width:560px){.d{display:none}}
 </style></head><body><main>
 <h1>Tappy Bird scores</h1><p>Delete names or scores that shouldn't be on the board. Keep this link private.</p>
-<p id="msg"></p><table><thead><tr><th>#</th><th>Name</th><th class="n">Taps</th><th class="d">Run</th><th class="d">When</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+<p id="msg"></p><table><thead><tr><th>#</th><th>Level</th><th>Name</th><th class="n">Taps</th><th class="d">Run</th><th class="d">When</th><th></th></tr></thead><tbody id="rows"></tbody></table>
 <script>
 {
   if (location.hash.length > 1) {   // move the key out of the address bar into this tab's session
@@ -239,7 +249,8 @@ button.del{background:#e9c4b8}#msg{min-height:1.5em;font-weight:700}
     const { ok, j } = await api("/api/admin/scores");
     if (!ok) { msg.textContent = j.error || "Not authorised."; rows.innerHTML = ""; return; }
     msg.textContent = j.scores.length ? "" : "No scores yet.";
-    rows.innerHTML = j.scores.map((s, i) => "<tr><td>" + (i + 1) + "</td><td>" + esc(s.name) + "</td><td class=n>" + s.score +
+    const seen = {};   // rank within each level
+    rows.innerHTML = j.scores.map(s => "<tr><td>" + (seen[s.level] = (seen[s.level] || 0) + 1) + "</td><td>" + esc(s.level) + "</td><td>" + esc(s.name) + "</td><td class=n>" + s.score +
       "</td><td class=d>" + Math.round(s.duration_ms / 1000) + "s</td><td class=d>" + new Date(s.created_at).toLocaleString() +
       "</td><td><button class=del data-id=" + s.id + " data-name=\\"" + esc(s.name) + "\\">Delete</button></td></tr>").join("");
   }
