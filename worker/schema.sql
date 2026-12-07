@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   level      TEXT    NOT NULL DEFAULT 'infinite'   -- which board the run counts for
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_ip ON sessions (ip_hash, started_at);
+CREATE INDEX IF NOT EXISTS idx_sessions_started ON sessions (started_at);
 
 -- One row per accepted run; a player may hold several spots.
 CREATE TABLE IF NOT EXISTS scores (
