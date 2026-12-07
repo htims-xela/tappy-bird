@@ -451,6 +451,8 @@ const KEN_HULL=[];
 for(const k of ['handle','sarado','cupB','cupS','spike']){ const a=KEN_SHAPE[k]; for(let i=0;i<a.length;i+=2) KEN_HULL.push([a[i],a[i+1]]); }
 const KEN_HIT=[[0,-31,2.8],[0,-23,3],[-6,-13,6],[6,-13,6],[-14,-19,3.6],[-14,-7,3.6],[14.2,-19,3.6],[14.2,-7,3.6],
   [0,-2,3.2],[0,7,3.8],[0,14,4.8],[0,20.5,7.8],[0,27,7.6],[0,34.5,9.2]];
+// String Tunnel needs real contact: the same, but the handle's base no longer reaches past the drawing
+const KEN_HIT_TIGHT=[...KEN_HIT.slice(0,-1),[-5,33,4.6],[0,33,4.6],[5,33,4.6]];
 function kenPt(lx,ly,x,y,ang,s){ const yy=(ly+KEN_OFF)*s, xx=lx*s, c=Math.cos(ang), sn=Math.sin(ang); return [x+xx*c-yy*sn, y+xx*sn+yy*c]; }
 
 function fs(c,fill,stroke){ c.fillStyle=fill; c.fill(); if(stroke){ c.stroke(); } }
@@ -616,33 +618,47 @@ function tunAt(x){ // -> [top, bottom] of the open space at world x
   const a=p[_ti], b=p[_ti+1]; const u=clamp((x-a.x)/(b.x-a.x),0,1), e=(1-Math.cos(Math.PI*u))/2;
   const c=lerp(a.c,b.c,e), h=lerp(a.h,b.h,e); return [c-h/2,c+h/2];
 }
-// One kendama caught in the wall: a ~60 cm string as a gently curving walk from the ken's string hole
-// to a tama. The string bounces off the tunnel edge (it may poke up to 3 units past it, so the edge
-// stays ragged); the ken and tama themselves sit fully inside the wall.
-function wallKendama(g,R,top,x0,xmin,xmax,Y0){
+// One kendama caught in the wall: a long string as a gently curving walk from the ken's string hole to a
+// tama. Nothing may cross the tunnel edge: the string bounces off it, the ken and tama are pushed behind it.
+// The edge itself is harmless; what was drawn goes into hit {segs, circles}, and only that is deadly.
+const HIT_W=32;   // hit.segs is bucketed by world x so a check only looks at what's nearby
+function hitSeg(hit,x1,y1,x2,y2){
+  for(let b=Math.floor(Math.min(x1,x2)/HIT_W);b<=Math.floor(Math.max(x1,x2)/HIT_W);b++){ if(!hit.segs.has(b)) hit.segs.set(b,[]); hit.segs.get(b).push([x1,y1,x2,y2]); }
+}
+function wallKendama(g,R,top,x0,xmin,xmax,Y0,hit){
   const dir=top?-1:1, inner=(x,m)=>{ const [t,b]=tunAt(x); return top?t-m:b+m; };
   const far=top?Y0+10:GY+10;
   // ken: anywhere in the wall, at least a ken's reach from the edge
-  const kx=x0+R()*TUN_CW, e0=inner(kx,TUN_KEN_REACH), ky=lerp(e0,far,Math.pow(R(),1.2)*0.9);   // a little biased toward the edge
-  const ka=R()*Math.PI*2, [hx,hy]=kenPt(KEN_SHAPE.hole[0],KEN_SHAPE.hole[1],kx,ky,ka,KS);
+  const kx=x0+R()*TUN_CW, e0=inner(kx,TUN_KEN_REACH); let ky=lerp(e0,far,Math.pow(R(),1.2)*0.9);   // a little biased toward the edge
+  const ka=R()*Math.PI*2;
+  // steep edge: push the ken back until every point of its outline is behind it
+  let over=0; for(const [lx,ly] of KEN_HULL){ const [px,py]=kenPt(lx,ly,kx,ky,ka,KS); over=Math.max(over,top?py-inner(px,2):inner(px,2)-py); }
+  ky+=dir*over;
+  const [hx,hy]=kenPt(KEN_SHAPE.hole[0],KEN_SHAPE.hole[1],kx,ky,ka,KS);
   // string: a long smooth walk with slowly changing curvature, so it reads as string, not hair. A gentle
-  // pull back toward the tunnel edge when it wanders deep keeps the edges well filled, and each string
-  // may overshoot the edge by its own small amount, so the edge stays uneven.
-  let x=hx, y=hy, a=R()*Math.PI*2, cur=(R()-.5)*0.08; const pts=[[x,y]], len=TUN_STR_LEN*rand(0.75,1.25), step=7, poke=3+R()*6;
+  // pull back toward the tunnel edge when it wanders deep keeps the edges well filled.
+  let x=hx, y=hy, a=R()*Math.PI*2, cur=(R()-.5)*0.08; const pts=[[x,y]], len=TUN_STR_LEN*(0.75+R()*0.5), step=7;
   const toEdge=top?Math.PI/2:-Math.PI/2;
   for(let s=0;s<len;s+=step){
     const depth=top?inner(x,0)-y:y-inner(x,0);
     let d=toEdge-a; d=Math.atan2(Math.sin(d),Math.cos(d));
     cur=clamp(cur+(R()-.5)*0.05+clamp(d,-1,1)*0.004*clamp((depth-60)/200,0,1),-0.11,0.11); a+=cur;
-    let nx=x+Math.cos(a)*step, ny=y+Math.sin(a)*step; const lim=inner(nx,-poke);
+    let nx=x+Math.cos(a)*step, ny=y+Math.sin(a)*step; 
+    if(nx<xmin||nx>xmax){ a=Math.PI-a; nx=clamp(nx,xmin,xmax); }
+    const lim=inner(nx,2);
     if(top?ny>lim:ny<lim){ a=-a; ny=lim; }
     if(top?ny<far-30:ny>far+30){ a=-a; }
-    if(nx<xmin||nx>xmax){ a=Math.PI-a; nx=clamp(nx,xmin,xmax); }
     x=nx; y=ny; pts.push([x,y]);
   }
   // tama at the far end, pushed back inside the wall if the string ended at the edge
-  const lim=inner(x,TAMA_R+3); const tx=x, ty=top?Math.min(y,lim):Math.max(y,lim);
+  let lim=inner(x,TAMA_R+3);
+  for(let dx=-TAMA_R;dx<=TAMA_R;dx++){ const l=inner(x+dx,Math.sqrt(TAMA_R*TAMA_R-dx*dx)+2); lim=top?Math.min(lim,l):Math.max(lim,l); }
+  const tx=x, ty=top?Math.min(y,lim):Math.max(y,lim);
   if(ty!==y) pts.push([tx,ty]);
+  for(let i=0;i<pts.length-1;i++) hitSeg(hit,...pts[i],...pts[i+1]);
+  hit.circles.push([tx,ty,TAMA_R]);
+  for(const part of ['handle','sarado','cupB','cupS','spike']){ const a=KEN_SHAPE[part], n=a.length;
+    for(let i=0;i<n;i+=2) hitSeg(hit,...kenPt(a[i],a[i+1],kx,ky,ka,KS),...kenPt(a[(i+2)%n],a[(i+3)%n],kx,ky,ka,KS)); }
   g.strokeStyle=R()<0.8?COL.brown:COL.stripe; g.lineWidth=1.5; g.globalAlpha=0.9; g.beginPath(); smoothPath(g,pts); g.stroke();
   if(R()<0.35){ g.strokeStyle=COL.white; g.lineWidth=0.5; g.globalAlpha=0.45; g.beginPath(); smoothPath(g,pts.map(p=>[p[0]+0.5,p[1]-0.4])); g.stroke(); }
   g.globalAlpha=1;
@@ -656,6 +672,7 @@ function tunChunk(k){
   const g=cnv.getContext('2d'); g.scale(K*DPR,K*DPR); g.translate(TUN_PAD-x0,-Y0);
   const R=mulberry(k*7919+13), xmin=x0-TUN_PAD+40, xmax=x1+TUN_PAD-40;
   // no shading: the walls are drawn only by the strings, kens and tamas
+  const hit={segs:new Map(),circles:[]};
   const xs=[]; for(let x=x0;x<=x1+6;x+=6) xs.push(x);
   const ed=xs.map(x=>tunAt(x));
   g.lineCap='round'; g.lineJoin='round';
@@ -663,14 +680,20 @@ function tunChunk(k){
   for(const top of [true,false]){
     let area=0; for(let i=0;i<xs.length-1;i++) area+=6*(top?ed[i][0]-Y0:GY-ed[i][1]);
     const n=Math.round(clamp(area/9000,3,12));
-    for(let i=0;i<n;i++) wallKendama(g,R,top,x0,xmin,xmax,Y0);
+    for(let i=0;i<n;i++) wallKendama(g,R,top,x0,xmin,xmax,Y0,hit);
   }
-  return {cnv,x:x0-TUN_PAD,y:Y0};
+  return {cnv,x:x0-TUN_PAD,y:Y0,hit};
 }
-function tunHit(cx,cy,r){ // circle (screen x, world y) against both walls (same 3-unit forgiveness as the tangles)
-  const wx=cx-PX+dist;
-  for(const dx of [-0.7,0,0.7]){ const [t,b]=tunAt(wx+dx*r), rv=r*Math.sqrt(1-dx*dx);
-    if(cy-rv<t-3||cy+rv>b+3) return true; }
+function tunHit(cx,cy,r){ // circle (screen x, world y) against the strings, kens and tamas on screen
+  const wx=cx-PX+dist, sr=r+0.75;   // strings are 1.5 units thick
+  for(const {x:left,hit} of tun.chunks.values()){
+    if(wx+r<left||wx-r>left+TUN_CW+TUN_PAD*2) continue;
+    for(const [x,y,cr] of hit.circles) if((wx-x)**2+(cy-y)**2<(r+cr)**2) return true;
+    for(let b=Math.floor((wx-sr)/HIT_W);b<=Math.floor((wx+sr)/HIT_W);b++) for(const [x1,y1,x2,y2] of hit.segs.get(b)||[]){
+      const dx=x2-x1, dy=y2-y1, u=clamp(((wx-x1)*dx+(cy-y1)*dy)/(dx*dx+dy*dy||1),0,1);
+      if((x1+u*dx-wx)**2+(y1+u*dy-cy)**2<sr*sr) return true;
+    }
+  }
   return false;
 }
 function drawTunnel(t){
@@ -1117,7 +1140,7 @@ function circRect(cx,cy,r,x0,y0,x1,y1){ const nx=clamp(cx,x0,x1), ny=clamp(cy,y0
 function checkHit(){
   // ground (tama is lowest)
   if(P.ty+TAMA_R>GY-2 || P.y+30>GY){ die('ground'); return true; }
-  const circles=KEN_HIT.map(([lx,ly,r])=>{const p=kenPt(lx,ly,PX,P.y,P.ang,KS); return [p[0],p[1],r*KS*0.9];});
+  const circles=(tun?KEN_HIT_TIGHT:KEN_HIT).map(([lx,ly,r])=>{const p=kenPt(lx,ly,PX,P.y,P.ang,KS); return [p[0],p[1],r*KS*0.9];});
   circles.push([P.tx,P.ty,TAMA_R*0.88]);
   if(tun){ if(circles.some(c=>tunHit(...c))){ die('tangle'); return true; } return false; }
   for(const o of obstacles){
