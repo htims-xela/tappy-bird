@@ -77,6 +77,13 @@
   .seg button{position:relative;border:0;background:none;padding:9px 2px;border-radius:999px;font:inherit;font-size:15px;font-weight:900;color:var(--brown);cursor:pointer;transition:color .2s}
   .seg button[aria-pressed=true]{color:var(--cream)}
   .seg button:focus-visible{outline:3px solid var(--sage);outline-offset:2px}
+  /* language switch */
+  .seg.lang{grid-template-columns:repeat(2,1fr);width:190px;margin:12px auto 0;border-width:2px}
+  .seg.lang i{width:calc((100% - 6px)/2)}
+  .seg.lang button{padding:5px 2px;font-size:13.5px}
+  html[lang=ja] .card{word-break:auto-phrase}
+  html[lang=ja] .card h3{font-size:27px}
+  html[lang=ja] .btn{letter-spacing:0}
   .scores{list-style:none;margin:12px 0 4px;padding:0;text-align:left;font-size:15px}
   .scores li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:6px 10px;border-radius:10px}
   .scores li:nth-child(odd){background:var(--pale)}
@@ -115,8 +122,8 @@
   <div class="card">
     <div class="title"><canvas id="titleKen" aria-hidden="true"></canvas><h1>Tappy<br><span>Bird</span></h1><canvas id="titleBird" aria-hidden="true"></canvas></div>
     <div class="modes">
-      <button class="btn primary" id="playBtn">Classic<small id="menuBest">10 levels + skill shots</small></button>
-      <button class="btn" id="infBtn">Infinite Tap<small>3 endless levels. Every tap scores.</small></button>
+      <button class="btn primary" id="playBtn"><span>Classic</span><small id="menuBest">10 levels + skill shots</small></button>
+      <button class="btn" id="infBtn"><span>Infinite Tap</span><small>3 endless levels. Every tap scores.</small></button>
       <button class="btn ghost" id="scoresBtn">High scores</button>
     </div>
     <div class="howto">
@@ -124,6 +131,7 @@
       <p><b>Classic mode</b> is 10 levels long. After each finish line, tap as each ring meets its circle to land the bird. One miss and you're back to level 1.</p>
       <p><b>Infinite tap</b> never ends if you never miss, but it gets harder as you go. Top 20 scores for each level make the leaderboard.</p>
     </div>
+    <div class="seg lang" id="langSwitch" role="group" aria-label="Language / 言語"><i></i><button type="button" data-lang="en" lang="en">English</button><button type="button" data-lang="ja" lang="ja">日本語</button></div>
     <p class="keys">Tap · Click · Space &nbsp;|&nbsp; P pause · M mute</p>
   </div>
 </div>
@@ -230,6 +238,125 @@ async function apiCall(path,body){
   return j;
 }
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
+
+// ------------------------------------------------------------------ language (English / Japanese)
+// Japanese is looked up by the English text; anything missing from the list stays in English. {n} is a number or name.
+const JA={
+  "<b>Tap</b> the ken with the tama to keep it in the air while avoiding the string tangles.":"<b>タップ</b>して玉でけんを打ち上げ、糸の絡まりを避けながら落とさないように進もう。",
+  "<b>Classic mode</b> is 10 levels long. After each finish line, tap as each ring meets its circle to land the bird. One miss and you're back to level 1.":"<b>クラシック</b>は全10レベル。ゴールしたら、リングが円に重なる瞬間にタップして「うぐいす」を決めよう。一度でもミスするとレベル1からやり直し。",
+  "<b>Infinite tap</b> never ends if you never miss, but it gets harder as you go. Top 20 scores for each level make the leaderboard.":"<b>無限タップ</b>はミスしない限り続くけど、どんどん難しくなる。各レベルの上位20人がランキングに載るよ。",
+  "Mute sound":"消音",
+  "Pause":"一時停止",
+  "Leaderboard level":"ランキングのレベル",
+  "TAPS":"タップ",
+  "Classic":"クラシック",
+  "Infinite Tap":"無限タップ",
+  "3 endless levels. Every tap scores.":"3つのエンドレスレベル。タップ数がスコアに。",
+  "High scores":"ハイスコア",
+  "Tap · Click · Space &nbsp;|&nbsp; P pause · M mute":"タップ・クリック・スペース &nbsp;|&nbsp; P 一時停止・M 消音",
+  "Paused":"一時停止中",
+  "Resume":"再開",
+  "Restart":"最初から",
+  "Restart from Level 1":"レベル1からやり直す",
+  "Quit to title":"タイトルに戻る",
+  "Title":"タイトルへ",
+  "Sound: On":"サウンド：オン",
+  "Sound: Off":"サウンド：オフ",
+  "Try again":"もう一度",
+  "Play again":"もう一度プレイ",
+  "Back":"戻る",
+  "all 10 levels":"全10レベル制覇",
+  "Tappy Bird<br>Master!":"Tappy Bird<br>マスター！",
+  "Ten levels, ten birds. Clean.":"10レベル、うぐいす10回。お見事！",
+  "infinite tap":"無限タップ",
+  "Pick a level":"レベルを選ぼう",
+  "Top 20! Put your name on the board":"トップ20入り！名前を登録しよう",
+  "Letters and numbers, up to 40":"半角英数字、40文字まで",
+  "Submit score":"スコアを送信",
+  "10 levels + skill shots · best L{n}":"全10レベル＋スキルショット · ベスト L{n}",
+  "BEST {n}":"ベスト {n}",
+  "BEST L{n}":"ベスト L{n}",
+  "LEVEL ":"レベル ",
+  "Level {n}":"レベル {n}",
+  "Tap to toss":"タップでスタート",
+  "Best: Level {n}":"ベスト：レベル {n}",
+  " · completed!":" · クリア済み！",
+  "Best: {n} taps":"ベスト：{n}タップ",
+  " · best {n}":" · ベスト {n}",
+  "Original":"オリジナル",
+  "String Tunnel":"糸のトンネル",
+  "Midnight Storm":"真夜中の嵐",
+  "Tunnel":"トンネル",
+  "Storm":"嵐",
+  "INFINITE":"無限",
+  "TUNNEL":"トンネル",
+  "STORM":"嵐",
+  "String tangles, faster and faster":"糸の絡まりがどんどん加速",
+  "A winding tunnel of tangled kendamas":"絡まったけん玉の曲がりくねったトンネル",
+  "Fast, tight, swaying gaps in the rain":"雨の中、速くて狭い、揺れる隙間",
+  "Tangled!":"絡まった！",
+  "Caught in the string.":"糸に引っかかった。",
+  "Dropped!":"落とした！",
+  "The tama hit the ground.":"玉が地面に落ちた。",
+  "Too early!":"早すぎ！",
+  "Wait for the ring to meet the circle.":"リングが円に重なるまで待とう。",
+  "Too late!":"遅すぎ！",
+  "The ken got away.":"けんを逃した。",
+  "The bird needs precision.":"うぐいすは正確さが命。",
+  "Missed the bird!":"うぐいす失敗！",
+  "So close. The tama bounced off.":"惜しい！玉が弾かれた。",
+  "Oops!":"おっと！",
+  "Strung out!":"糸にやられた！",
+  "The sesh is over 😞":"セッション終了 😞",
+  "Do better":"まだまだだね",
+  "Not laced":"決まらなかった…",
+  "The camera wasn't recording, try again":"録画できてなかった、もう一回",
+  "Knotted up":"こんがらがった",
+  "Memory card full":"メモリーカードがいっぱいです",
+  "All my homies hate string tangle":"糸絡みはみんなの敵",
+  "Have you tried not missing?":"ミスしなければいいのでは？",
+  "Not honed":"修行が足りない",
+  "Maybe try a different ken?":"けんを替えてみる？",
+  "Have you considered taking up yoyo?":"ヨーヨーに転向してみる？",
+  "Takuya who?":"タクヤって誰？",
+  "fell on level {n}":"レベル{n}で失敗",
+  "Back to Level 1.":"レベル1に戻ります。",
+  "No scores yet. Be the first!":"まだスコアがありません。一番乗りしよう！",
+  "{n} · top 20":"{n} · トップ20",
+  "Loading…":"読み込み中…",
+  "High scores are offline right now. Try again in a bit.":"ランキングに接続できません。少し待ってからもう一度お試しください。",
+  "High scores are offline right now.":"ランキングに接続できません。",
+  "tap":"タップ",
+  "taps":"タップ",
+  " · your best {n}":" · 自己ベスト {n}",
+  "Checking the high-score board…":"ランキングを確認中…",
+  "Great run, but it couldn't be registered with the score server.":"ナイスプレイ！でもスコアサーバーに登録できませんでした。",
+  "The top 20 starts at {n} taps.":"トップ20入りは{n}タップから。",
+  "Type a name first.":"名前を入力してください。",
+  "Names are up to 40 characters.":"名前は40文字までです。",
+  "Letters and numbers only (single spaces are OK).":"半角英数字のみ使えます（単語間のスペースは可）。",
+  "Sending…":"送信中…",
+  "You're #{n}!":"{n}位にランクイン！",
+  "Score saved.":"スコアを保存しました。",
+  "Names need at least one letter.":"英字を1文字以上入れてください。",
+  "Please choose a different name.":"別の名前を入力してください。",
+  "That name is reserved.":"その名前は使えません。",
+  "Too many submissions, try again later.":"送信回数が多すぎます。しばらくしてからお試しください。",
+  "This run can't be submitted (expired or already used).":"このスコアは送信できません（期限切れ、または送信済み）。",
+  "The score server had a problem.":"スコアを送信できませんでした。",
+  "FINISH":"ゴール",
+  "Perfect!":"完璧！",
+  "Nice!":"ナイス！",
+  "OK":"OK",
+  "PERFECT BIRD!":"完璧なうぐいす！",
+  "BIRD!":"うぐいす！",
+  "SKILL SHOT · LEVEL {n}":"スキルショット · レベル {n}",
+  "Tap as the ring meets the circle":"リングが円に重なったらタップ",
+  "Land the bird! Tight timing":"うぐいすを決めろ！タイミングが命",
+};
+let lang='en';   // setLang() applies the saved choice once the page's English labels have been collected
+function tr(en,n){ const s=lang==='ja'&&Object.hasOwn(JA,en)?JA[en]:en; return n===undefined?s:s.replace('{n}',()=>n); }
+function trErr(m){ return lang==='ja'&&!Object.hasOwn(JA,m)?tr('The score server had a problem.'):tr(m); }   // server errors
 
 // ------------------------------------------------------------------ canvas
 const cv=$('c'), ctx=cv.getContext('2d');
@@ -709,7 +836,7 @@ function startInfinite(){
   mode='infinite'; run=null; runT=0; D=inf.diff(0); obstacles=[]; finishX=Infinity; nextObsX=440; lastGy=GY*0.48;
   resetPlayer(); if(inf.theme) inf.theme.reset();
   if(inf.kind==='tunnel'){ tunReset(); tunSpawn(); } else tun=null;   // after resetPlayer: needs dist=0
-  syncTheme(); state='ready'; showMsg(inf.theme?inf.name:'Infinite Tap','Tap to toss'); updateHud();
+  syncTheme(); state='ready'; showMsg(tr(inf.theme?inf.name:'Infinite Tap'),tr('Tap to toss')); updateHud();
 }
 const gapDy=o=>o.amp?o.amp*Math.sin(runT*o.f+o.ph):0;   // how far a drifting gap is from its resting place
 function spawnInfinite(){
@@ -734,7 +861,7 @@ function renderThemePart(o,top){
 function startLevel(){
   mode='classic'; tun=null; syncTheme(); buildLevel(level); resetPlayer();
   state='ready'; if(level>best){best=level; store.set('tb_best',best);}
-  showMsg(`Level ${level}`, level===1?'Tap to toss':'Tap to toss'); updateHud();
+  showMsg(tr('Level {n}',level),tr('Tap to toss')); updateHud();
 }
 function newRun(){ level=1; startLevel(); }
 
@@ -796,22 +923,22 @@ function overlayPrimary(ov){
 // ------------------------------------------------------------------ UI wiring
 function updateHud(){
   $('taps').textContent=taps;
-  if(mode==='infinite'){ $('lvlLbl').textContent=inf.short; $('lvl').textContent=''; $('bestLbl').textContent=`BEST ${Math.max(infBest(),taps)}`; }
-  else { $('lvlLbl').textContent='LEVEL '; $('lvl').textContent=level; $('bestLbl').textContent=`BEST L${best}`; }
+  if(mode==='infinite'){ $('lvlLbl').textContent=tr(inf.short); $('lvl').textContent=''; $('bestLbl').textContent=tr('BEST {n}',Math.max(infBest(),taps)); }
+  else { $('lvlLbl').textContent=tr('LEVEL '); $('lvl').textContent=level; $('bestLbl').textContent=tr('BEST L{n}',best); }
 }
 function showMsg(t,s){ $('msgTitle').textContent=t; $('msgSub').textContent=s; $('msg').classList.remove('hidden'); }
 function hideMsg(){ $('msg').classList.add('hidden'); }
 function show(id){ $(id).classList.remove('hidden'); overlayShownAt=performance.now(); } function hide(id){ $(id).classList.add('hidden'); }
-function bestText(){ return `Best: Level ${best}${best>=LEVELS&&store.get('tb_won',false)?' · completed!':''}`; }
+function bestText(){ return tr('Best: Level {n}',best)+(best>=LEVELS&&store.get('tb_won',false)?tr(' · completed!'):''); }
 function toggleMute(){ SFX.setMuted(!SFX.muted); syncMute(); }
-function syncMute(){ $('sndOn').classList.toggle('hidden',SFX.muted); $('sndOff').classList.toggle('hidden',!SFX.muted); $('pauseMuteBtn').textContent=`Sound: ${SFX.muted?'Off':'On'}`; }
+function syncMute(){ $('sndOn').classList.toggle('hidden',SFX.muted); $('sndOff').classList.toggle('hidden',!SFX.muted); $('pauseMuteBtn').textContent=tr(SFX.muted?'Sound: Off':'Sound: On'); }
 function canPause(){ return ['ready','play','toPov','pov'].includes(state); }
 function togglePause(){ if(!canPause()) return; paused=!paused;
-  if(paused){ $('pauseBest').textContent=mode==='infinite'?`Best: ${infBest()} taps`:bestText(); $('restartBtn').textContent=mode==='infinite'?'Restart':'Restart from Level 1'; show('pauseMenu'); }
+  if(paused){ $('pauseBest').textContent=mode==='infinite'?tr('Best: {n} taps',infBest()):bestText(); $('restartBtn').textContent=tr(mode==='infinite'?'Restart':'Restart from Level 1'); show('pauseMenu'); }
   else hide('pauseMenu'); }
-function menuText(){ $('menuBest').textContent=`10 levels + skill shots · best L${best}`; }
+function menuText(){ $('menuBest').textContent=tr('10 levels + skill shots · best L{n}',best); }
 function openLevels(){
-  $('levelList').innerHTML=INF_LEVELS.map((l,i)=>`<button class="btn" data-i="${i}">${l.name}<small>${l.blurb}${infBest(l)?` · best ${infBest(l)}`:''}</small></button>`).join('');
+  $('levelList').innerHTML=INF_LEVELS.map((l,i)=>`<button class="btn" data-i="${i}">${tr(l.name)}<small>${tr(l.blurb)}${infBest(l)?tr(' · best {n}',infBest(l)):''}</small></button>`).join('');
   hide('menu'); show('levelMenu');
 }
 $('levelList').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; SFX.init(); SFX.click(); inf=INF_LEVELS[+b.dataset.i]; hide('levelMenu'); startInfinite(); };
@@ -855,7 +982,7 @@ function infFailText(score){
 function showFail(){
   if(mode==='infinite'){ showInfOver(); return; }
   state='over'; const [t,d]=FAIL_TEXT[failReason]||['Oops!',''];
-  $('failTag').textContent=`fell on level ${level}`; $('failTitle').textContent=t; $('failText').textContent=`${d} Back to Level 1.`;
+  $('failTag').textContent=tr('fell on level {n}',level); $('failTitle').textContent=tr(t); $('failText').textContent=`${tr(d)} ${tr('Back to Level 1.')}`;
   $('failBest').textContent=bestText(); show('failMenu');
 }
 
@@ -863,7 +990,7 @@ function showFail(){
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function renderScores(el,top,meName,meRank){
   el.innerHTML=top.length?top.map(r=>`<li class="${r.rank===meRank&&r.name===meName?'me':''}"><span class="rk">${r.rank}</span><span class="nm">${esc(r.name)}</span><span class="sc">${r.score}</span></li>`).join('')
-    :'<li><span></span><span class="nm">No scores yet. Be the first!</span><span></span></li>';
+    :`<li><span></span><span class="nm">${tr('No scores yet. Be the first!')}</span><span></span></li>`;
 }
 async function fetchBoard(l){
   const j=await apiCall('/api/scores?level='+l.id);
@@ -873,26 +1000,39 @@ async function fetchBoard(l){
 let board=null;   // the level whose scores are showing
 $('boardSwitch').insertAdjacentHTML('beforeend',INF_LEVELS.map((l,i)=>`<button type="button" data-i="${i}" aria-label="${l.name}">${l.tab}</button>`).join(''));
 $('boardSwitch').onclick=e=>{ const b=e.target.closest('button'); if(b){ SFX.init(); SFX.click(); showBoard(INF_LEVELS[+b.dataset.i]); } };
+// Language switch: remember every fixed English label on the page once, then swap them all.
+const LABELS=[];
+for(const el of document.body.querySelectorAll('*')){
+  const en=el.innerHTML.trim(); if(Object.hasOwn(JA,en)) LABELS.push(()=>{ el.innerHTML=tr(en); });
+  for(const a of ['aria-label','placeholder']){ const v=el.getAttribute(a); if(v&&Object.hasOwn(JA,v)) LABELS.push(()=>el.setAttribute(a,tr(v))); }
+}
+function setLang(l){
+  lang=l; document.documentElement.lang=l; LABELS.forEach(f=>f());
+  const sw=$('langSwitch'); sw.style.setProperty('--i',l==='ja'?1:0);
+  for(const b of sw.querySelectorAll('button')) b.setAttribute('aria-pressed',b.dataset.lang===l);
+  menuText(); syncMute(); updateHud();
+}
+$('langSwitch').onclick=e=>{ const b=e.target.closest('button'); if(b){ SFX.init(); SFX.click(); store.set('tb_lang',b.dataset.lang); setLang(b.dataset.lang); } };
 function openScores(){ board=null; show('scoresMenu'); showBoard(inf); }
 async function showBoard(l){
   if(l===board) return; board=l;
   const sw=$('boardSwitch'), list=$('scoresList'), note=$('scoresNote');
   sw.style.setProperty('--i',INF_LEVELS.indexOf(l));
   for(const b of sw.querySelectorAll('button')) b.setAttribute('aria-pressed',INF_LEVELS[+b.dataset.i]===l);
-  $('scoresTag').textContent=`${l.name} · top 20`;
-  list.innerHTML=''; note.className='note'; note.textContent='Loading…';
+  $('scoresTag').textContent=tr('{n} · top 20',tr(l.name));
+  list.innerHTML=''; note.className='note'; note.textContent=tr('Loading…');
   try{ const j=await fetchBoard(l); if(board!==l) return; renderScores(list,j.top); note.textContent=''; }
-  catch(e){ if(board===l){ board=null; note.className='note err'; note.textContent='High scores are offline right now. Try again in a bit.'; } }
+  catch(e){ if(board===l){ board=null; note.className='note err'; note.textContent=tr('High scores are offline right now. Try again in a bit.'); } }
 }
 const NAME_RE=/^[A-Za-z0-9]+( [A-Za-z0-9]+)*$/;
 async function showInfOver(){
   state='over'; const r=run, score=taps;
   const bestNow=Math.max(infBest(),score); store.set(infKey(inf),bestNow);
-  $('infTag').textContent=inf.id==='infinite'?'infinite tap':`infinite tap · ${inf.name}`;
-  $('infTitle').textContent=infFailText(score); $('infScore').textContent=score;
-  $('infBest').textContent=`${score===1?'tap':'taps'} · your best ${bestNow}`;
+  $('infTag').textContent=tr('infinite tap')+(inf.id==='infinite'?'':` · ${tr(inf.name)}`);
+  $('infTitle').textContent=tr(infFailText(score)); $('infScore').textContent=score;
+  $('infBest').textContent=tr(score===1?'tap':'taps')+tr(' · your best {n}',bestNow);
   const form=$('nameForm'), list=$('infList'), note=$('infNote');
-  form.classList.add('hidden'); list.classList.add('hidden'); note.className='note'; note.textContent=score?'Checking the high-score board…':'';
+  form.classList.add('hidden'); list.classList.add('hidden'); note.className='note'; note.textContent=score?tr('Checking the high-score board…'):'';
   show('infMenu'); updateHud();
   if(!score||!r) return;
   try{
@@ -900,34 +1040,34 @@ async function showInfOver(){
     const top=j.top, cut=top.length<20?0:top[top.length-1].score;
     if(score>cut){
       const sid=await r.session;
-      if(!sid){ note.className='note err'; note.textContent='Great run, but it couldn\'t be registered with the score server.'; return; }
+      if(!sid){ note.className='note err'; note.textContent=tr('Great run, but it couldn\'t be registered with the score server.'); return; }
       $('nameInput').value=store.get('tb_name',''); $('nameNote').textContent=''; $('nameNote').className='note';
       form.classList.remove('hidden'); note.textContent=''; setTimeout(()=>$('nameInput').focus(),50);
     } else {
       renderScores(list,top); list.classList.remove('hidden');
-      note.textContent=`The top 20 starts at ${cut+1} taps.`;
+      note.textContent=tr('The top 20 starts at {n} taps.',cut+1);
     }
-  }catch(e){ if(run===r){ note.className='note err'; note.textContent='High scores are offline right now.'; } }
+  }catch(e){ if(run===r){ note.className='note err'; note.textContent=tr('High scores are offline right now.'); } }
 }
 async function submitName(){
   const r=run, input=$('nameInput'), nn=$('nameNote'), btn=$('nameSubmit');
   const name=input.value.normalize('NFKC').trim().replace(/\s+/g,' ');
   nn.className='note err';
-  if(!name){ nn.textContent='Type a name first.'; return; }
-  if(name.length>40){ nn.textContent='Names are up to 40 characters.'; return; }
-  if(!NAME_RE.test(name)){ nn.textContent='Letters and numbers only (single spaces are OK).'; return; }
-  btn.disabled=true; nn.className='note'; nn.textContent='Sending…';
+  if(!name){ nn.textContent=tr('Type a name first.'); return; }
+  if(name.length>40){ nn.textContent=tr('Names are up to 40 characters.'); return; }
+  if(!NAME_RE.test(name)){ nn.textContent=tr('Letters and numbers only (single spaces are OK).'); return; }
+  btn.disabled=true; nn.className='note'; nn.textContent=tr('Sending…');
   try{
     const sid=await r.session, abs=r.taps, deltas=abs.map((v,i)=>i?v-abs[i-1]:v);
     const j=await apiCall('/api/score',{session:sid,name,score:abs.length,taps:deltas,duration:Math.round((r.end||performance.now())-r.t0)});
     store.set('tb_name',name);
     $('nameForm').classList.add('hidden'); renderScores($('infList'),j.top,name,j.rank); $('infList').classList.remove('hidden');
     const note=$('infNote'); note.className='note';
-    note.textContent=j.rank&&j.rank<=20?`You're #${j.rank}!`:'Score saved.';
+    note.textContent=j.rank&&j.rank<=20?tr('You\'re #{n}!',j.rank):tr('Score saved.');
     if(j.rank&&j.rank<=3) SFX.clear();
   }catch(e){
-    nn.className='note err'; nn.textContent=e.message;
-    if(e.field!=='name'){ $('nameForm').classList.add('hidden'); const note=$('infNote'); note.className='note err'; note.textContent=e.message; }
+    nn.className='note err'; nn.textContent=trErr(e.message);
+    if(e.field!=='name'){ $('nameForm').classList.add('hidden'); const note=$('infNote'); note.className='note err'; note.textContent=trErr(e.message); }
   }finally{ btn.disabled=false; }
 }
 
@@ -1022,7 +1162,7 @@ function drawSide(zoom=1){
   const fx=finishX-dist+PX;
   if(fx<VW+40&&fx>-40){
     const sq=12; for(let y=0,i=0;y<GY;y+=sq,i++){ for(let c=0;c<2;c++){ t.fillStyle=(i+c)%2?COL.brown:COL.cream; t.fillRect(fx+c*sq-sq,y,sq,sq);} }
-    t.fillStyle=COL.brown; t.font=`900 15px ${FONT}`; t.textAlign='center'; t.save(); t.translate(fx+22,120); t.rotate(Math.PI/2); t.fillText('FINISH',0,0); t.restore();
+    t.fillStyle=COL.brown; t.font=`900 15px ${FONT}`; t.textAlign='center'; t.save(); t.translate(fx+22,120); t.rotate(Math.PI/2); t.fillText(tr('FINISH'),0,0); t.restore();
   }
   // ground
   if(th) th.ground(t,dist); else {
@@ -1170,7 +1310,7 @@ function quality(tl,win){ const q=Math.abs(tl)/win; return q<0.35?'Perfect!':q<0
 function tapHit(tl){
   const p=pov, t=p.clock; p.k++; taps++; updateHud(); p.lastHit=t; SFX.tap(rand(0.97,1.03),1);
   burst(p.target.x,p.target.y,8,[COL.cream,COL.tan,COL.white]);
-  p.texts.push({x:p.target.x+70,y:p.target.y-40,txt:quality(tl,p.win),life:0});
+  p.texts.push({x:p.target.x+70,y:p.target.y-40,txt:tr(quality(tl,p.win)),life:0});
   const cur=arc(p.kseg,t), s=p.side;
   if(p.k<p.N){
     const ns=-s, tau=ns*0.25, c=kenContact(tau);
@@ -1194,7 +1334,7 @@ function birdHit(tl){
   SFX.bird(); const b=birdPos();
   for(let i=0;i<16;i++){ const a=Math.random()*Math.PI*2, v=rand(120,320);
     parts.push({sp:'pov',x:b.x,y:b.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-80,g:300,life:0,max:rand(.6,1.1),r:rand(7,13),col:i%3?COL.cream:COL.sage,star:true,rot:rand(0,6)}); }
-  p.texts.push({x:b.x,y:b.y-PR-50,txt:quality(tl,p.win)==='Perfect!'?'PERFECT BIRD!':'BIRD!',life:0,big:true});
+  p.texts.push({x:b.x,y:b.y-PR-50,txt:tr(quality(tl,p.win)==='Perfect!'?'PERFECT BIRD!':'BIRD!'),life:0,big:true});
   if(level>=LEVELS) store.set('tb_won',true);
 }
 function burst(x,y,n,cols){ for(let i=0;i<n;i++){ const a=-Math.PI*rand(0.05,0.95), v=rand(90,240);
@@ -1402,13 +1542,13 @@ function drawPips(lb){
   t.fillStyle=p.birdOk?COL.cream:COL.tan; t.font=`900 ${sz*0.95}px ${FONT}`; t.textAlign='center'; t.textBaseline='middle'; t.fillText('★',bx,y+1);
   t.textBaseline='alphabetic';
   t.fillStyle=COL.cream; t.globalAlpha=0.8; t.font=`800 ${Math.min(12,lb*0.22)}px ${FONT}`; t.textAlign='center';
-  if(lb>40) t.fillText(`SKILL SHOT · LEVEL ${level}`,SW/2,SH-lb+Math.min(14,lb*0.24)); t.globalAlpha=1;
+  if(lb>40) t.fillText(tr('SKILL SHOT · LEVEL {n}',level),SW/2,SH-lb+Math.min(14,lb*0.24)); t.globalAlpha=1;
 }
 function drawHint(){
   const p=pov; if(!p.hint) return; const t=ctx; let txt='';
   if(p.phase==='taps'&&p.k===0) txt='Tap as the ring meets the circle';
   else if(p.phase==='juggle'&&p.nextContact-p.clock<=p.lead) txt='Land the bird! Tight timing';
-  if(!txt) return;
+  if(!txt) return; txt=tr(txt);
   const lb=SH*0.075; t.font=`800 ${Math.min(20,SW*0.045)}px ${FONT}`; t.textAlign='center';
   const w=t.measureText(txt).width+28, y=lb+64;
   t.fillStyle='rgba(240,234,210,.92)'; t.strokeStyle=COL.brown; t.lineWidth=2; t.beginPath();
@@ -1449,6 +1589,7 @@ function render(){
 }
 
 // ------------------------------------------------------------------ boot
+setLang(store.get('tb_lang','en')==='ja'?'ja':'en');
 resize(); buildLevel(1);
 P.y=GY*0.44; P.tOff=TAMA_R+26.8; P.tx=PX; P.ty=P.y+P.tOff;
 requestAnimationFrame(frame);
