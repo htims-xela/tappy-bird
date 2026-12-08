@@ -6,6 +6,7 @@
 //  GET  /admin                  private admin page (key goes in the link's #fragment, never the query)
 //  GET  /api/admin/scores       admin list        (Authorization: Bearer <ADMIN_KEY>)
 //  DELETE /api/admin/scores/:id admin delete
+//  GET  /api/admin/plays        runs started, per day and level
 //
 // Secrets: ADMIN_KEY, IP_SALT.  Vars: ALLOWED_ORIGINS (comma separated).
 import { checkName } from "./names.js";
@@ -107,6 +108,9 @@ async function topScores(env, level, n = TOP_N) {
 }
 
 // ------------------------------------------------------------------ sessions
+// Calendar day in US Central, as YYYY-MM-DD.
+function playDay(ms) { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(ms); }
+
 async function startSession(req, env, cors, ctx) {
   let body;
   try { body = await readJson(req); } catch (e) { return json({ error: e.message }, e.status || 400, cors); }
@@ -117,7 +121,11 @@ async function startSession(req, env, cors, ctx) {
     .bind(ih, now - 3600e3).first();
   if (n >= SESSIONS_PER_HOUR) return json({ error: "Too many runs, try again later." }, 429, cors);
   const id = crypto.randomUUID();
-  await env.DB.prepare("INSERT INTO sessions (id, started_at, ip_hash, level) VALUES (?, ?, ?, ?)").bind(id, now, ih, level).run();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO sessions (id, started_at, ip_hash, level) VALUES (?, ?, ?, ?)").bind(id, now, ih, level),
+    // sessions are deleted after a day, so keep a permanent count too
+    env.DB.prepare("INSERT INTO plays (day, level, n) VALUES (?, ?, 1) ON CONFLICT (day, level) DO UPDATE SET n = n + 1").bind(playDay(now), level),
+  ]);
   // housekeeping, off the response path
   ctx.waitUntil(env.DB.batch([
     env.DB.prepare("DELETE FROM sessions WHERE started_at < ?").bind(now - 24 * 3600e3),
@@ -209,6 +217,10 @@ async function admin(req, env, url) {
     ).bind(KEEP_ROWS * LEVELS.length).all();
     return json({ scores: results }, 200, noStore);
   }
+  if (url.pathname === "/api/admin/plays" && req.method === "GET") {
+    const { results } = await env.DB.prepare("SELECT day, level, n FROM plays ORDER BY day DESC, level ASC").all();
+    return json({ levels: LEVELS, plays: results }, 200, noStore);
+  }
   const m = url.pathname.match(/^\/api\/admin\/scores\/(\d+)$/);
   if (m && req.method === "DELETE") {
     const r = await env.DB.prepare("DELETE FROM scores WHERE id = ?").bind(Number(m[1])).run();
@@ -229,9 +241,12 @@ table{width:100%;border-collapse:collapse;background:#fff8;border:2px solid var(
 th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #6C584C33}th{background:var(--pale)}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 button{font:inherit;font-weight:800;border:2px solid var(--brown);border-radius:10px;background:var(--cream);color:var(--brown);padding:6px 12px;cursor:pointer;min-height:40px}
+.scroll{max-height:420px;overflow:auto;margin-bottom:32px}th.n{text-align:right}#playmsg:empty{display:none}tr.total td{font-weight:800}
 button.del{background:#e9c4b8}#msg{min-height:1.5em;font-weight:700}
 @media(max-width:560px){.d{display:none}}
 </style></head><body><main>
+<h1>Games played</h1><p>Infinite Tap games started, by day (US Central), counted since December 7, 2026. Classic games aren't counted.</p>
+<p id="playmsg"></p><div class="scroll"><table><thead id="playhead"></thead><tbody id="plays"></tbody></table></div>
 <h1>Tappy Bird scores</h1><p>Delete names or scores that shouldn't be on the board. Keep this link private.</p>
 <p id="msg"></p><table><thead><tr><th>#</th><th>Level</th><th>Name</th><th class="n">Taps</th><th class="d">Run</th><th class="d">When</th><th></th></tr></thead><tbody id="rows"></tbody></table>
 <script>
@@ -254,6 +269,21 @@ button.del{background:#e9c4b8}#msg{min-height:1.5em;font-weight:700}
       "</td><td class=d>" + Math.round(s.duration_ms / 1000) + "s</td><td class=d>" + new Date(s.created_at).toLocaleString() +
       "</td><td><button class=del data-id=" + s.id + " data-name=\\"" + esc(s.name) + "\\">Delete</button></td></tr>").join("");
   }
+  async function loadPlays() {
+    const { ok, j } = await api("/api/admin/plays");
+    if (!ok) { document.getElementById("playmsg").textContent = j.error || "Couldn't load game counts."; return; }
+    const label = { infinite: "Original", tunnel: "String Tunnel", storm: "Storm" };
+    const days = new Map(), total = {};
+    for (const p of j.plays) {
+      if (!days.has(p.day)) days.set(p.day, {});
+      days.get(p.day)[p.level] = p.n;
+      total[p.level] = (total[p.level] || 0) + p.n;
+    }
+    const row = (name, c, cls) => "<tr class=" + cls + "><td>" + esc(name) + "</td>" +
+      [...j.levels.map(l => c[l] || 0), j.levels.reduce((a, l) => a + (c[l] || 0), 0)].map(n => "<td class=n>" + n.toLocaleString() + "</td>").join("") + "</tr>";
+    document.getElementById("playhead").innerHTML = "<tr><th>Day</th>" + j.levels.map(l => "<th class=n>" + esc(label[l] || l) + "</th>").join("") + "<th class=n>All</th></tr>";
+    document.getElementById("plays").innerHTML = row("Total", total, "total") + [...days].map(([d, c]) => row(d, c, "day")).join("");
+  }
   rows.addEventListener("click", async e => {
     const b = e.target.closest("button.del"); if (!b) return;
     if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Confirm"; return; }
@@ -262,6 +292,7 @@ button.del{background:#e9c4b8}#msg{min-height:1.5em;font-weight:700}
     load();
   });
   load();
+  loadPlays();
 }
 </script></main></body></html>`;
   return new Response(html, {

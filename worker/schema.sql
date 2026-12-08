@@ -31,3 +31,11 @@ CREATE TABLE IF NOT EXISTS submits (
   at      INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_submits_ip ON submits (ip_hash, at);
+
+-- Permanent count of infinite runs started, per day (US Central) and level.
+CREATE TABLE IF NOT EXISTS plays (
+  day   TEXT    NOT NULL,               -- YYYY-MM-DD, America/Chicago
+  level TEXT    NOT NULL,
+  n     INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, level)
+) WITHOUT ROWID;
