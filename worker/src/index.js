@@ -241,11 +241,12 @@ table{width:100%;border-collapse:collapse;background:#fff8;border:2px solid var(
 th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #6C584C33}th{background:var(--pale)}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 button{font:inherit;font-weight:800;border:2px solid var(--brown);border-radius:10px;background:var(--cream);color:var(--brown);padding:6px 12px;cursor:pointer;min-height:40px}
-.scroll{max-height:420px;overflow:auto;margin-bottom:32px}th.n{text-align:right}#playmsg:empty{display:none}tr.total td{font-weight:800}
+.scroll{max-height:420px;overflow:auto;margin-bottom:32px}th.n{text-align:right}#playmsg:empty{display:none}tr.total td{font-weight:800}tr.est td{font-style:italic}
 button.del{background:#e9c4b8}#msg{min-height:1.5em;font-weight:700}
 @media(max-width:560px){.d{display:none}}
 </style></head><body><main>
-<h1>Games played</h1><p>Infinite Tap games started, by day (US Central), counted since December 7, 2026. Classic games aren't counted.</p>
+<h1>Games played</h1><p>Infinite Tap games started, by day (US Central), counted exactly since December 7, 2026. Classic games aren't counted.
+Games from launch (December 3) through December 6 are a midrange estimate from Cloudflare's sampled database stats: likely 5,200 to 5,700, with no split by level.</p>
 <p id="playmsg"></p><div class="scroll"><table><thead id="playhead"></thead><tbody id="plays"></tbody></table></div>
 <h1>Tappy Bird scores</h1><p>Delete names or scores that shouldn't be on the board. Keep this link private.</p>
 <p id="msg"></p><table><thead><tr><th>#</th><th>Level</th><th>Name</th><th class="n">Taps</th><th class="d">Run</th><th class="d">When</th><th></th></tr></thead><tbody id="rows"></tbody></table>
@@ -273,6 +274,9 @@ button.del{background:#e9c4b8}#msg{min-height:1.5em;font-weight:700}
     const { ok, j } = await api("/api/admin/plays");
     if (!ok) { document.getElementById("playmsg").textContent = j.error || "Couldn't load game counts."; return; }
     const label = { infinite: "Original", tunnel: "String Tunnel", storm: "Storm", winter: "Winter" };
+    // Runs before the counter existed. Sampled D1 stats on Dec 8 put all runs so far at 7,000-7,500 (midpoint 7,250);
+    // 1,756 of those are in the Dec 7 count, leaving about 5,500.
+    const EARLY_ESTIMATE = 5500;
     const days = new Map(), total = {};
     for (const p of j.plays) {
       if (!days.has(p.day)) days.set(p.day, {});
@@ -280,9 +284,14 @@ button.del{background:#e9c4b8}#msg{min-height:1.5em;font-weight:700}
       total[p.level] = (total[p.level] || 0) + p.n;
     }
     const row = (name, c, cls) => "<tr class=" + cls + "><td>" + esc(name) + "</td>" +
-      [...j.levels.map(l => c[l] || 0), j.levels.reduce((a, l) => a + (c[l] || 0), 0)].map(n => "<td class=n>" + n.toLocaleString() + "</td>").join("") + "</tr>";
-    document.getElementById("playhead").innerHTML = "<tr><th>Day</th>" + j.levels.map(l => "<th class=n>" + esc(label[l] || l) + "</th>").join("") + "<th class=n>All</th></tr>";
-    document.getElementById("plays").innerHTML = row("Total", total, "total") + [...days].map(([d, c]) => row(d, c, "day")).join("");
+      [j.levels.reduce((a, l) => a + (c[l] || 0), 0), ...j.levels.map(l => c[l] || 0)].map(n => "<td class=n>" + n.toLocaleString() + "</td>").join("") + "</tr>";
+    document.getElementById("playhead").innerHTML = "<tr><th>Day</th><th class=n>All</th>" + j.levels.map(l => "<th class=n>" + esc(label[l] || l) + "</th>").join("") + "</tr>";
+    const approx = (name, n, cls) => "<tr class=" + cls + "><td>" + name + "</td><td class=n>~" + n.toLocaleString() + "</td><td colspan=" + j.levels.length + "></td></tr>";
+    const counted = Object.values(total).reduce((a, n) => a + n, 0);
+    document.getElementById("plays").innerHTML =
+      approx("All time (estimate)", Math.round((counted + EARLY_ESTIMATE) / 100) * 100, "total") +
+      approx("Before Dec 7 (estimate)", EARLY_ESTIMATE, "est") +
+      row("Since Dec 7", total, "total") + [...days].map(([d, c]) => row(d, c, "day")).join("");
   }
   rows.addEventListener("click", async e => {
     const b = e.target.closest("button.del"); if (!b) return;
