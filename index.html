@@ -31,6 +31,9 @@
   .icon:active{transform:scale(.94)}
   .hidden{display:none!important}
 
+  /* snowstorm: drawn over the game and the HUD, under the menus; taps pass straight through */
+  #snow{position:fixed;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
+
   /* center message (ready state) */
   .msg{position:fixed;left:0;right:0;top:20%;text-align:center;z-index:1;pointer-events:none}
   .msg h2{margin:0;font-size:clamp(34px,7vw,56px);font-weight:900;letter-spacing:.02em;color:var(--brown)}
@@ -72,10 +75,10 @@
   body.dark .pill, body.dark .icon{background:rgba(46,38,33,.82);color:var(--cream);border-color:var(--cream)}
   body.dark .overlay{background:rgba(46,38,33,.4)}
   body.dark .msg h2{color:var(--cream)} body.dark .msg p{color:var(--pale)}
-  /* leaderboard 3-way switch */
-  .seg{--i:0;position:relative;display:grid;grid-template-columns:repeat(3,1fr);margin-top:12px;padding:3px;border:2.5px solid var(--brown);border-radius:999px;background:var(--pale)}
-  .seg i{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/3);border-radius:999px;background:var(--brown);transform:translateX(calc(var(--i)*100%));transition:transform .2s ease}
-  .seg button{position:relative;border:0;background:none;padding:9px 2px;border-radius:999px;font:inherit;font-size:15px;font-weight:900;color:var(--brown);cursor:pointer;transition:color .2s}
+  /* leaderboard 4-way switch */
+  .seg{--i:0;position:relative;display:grid;grid-template-columns:repeat(4,1fr);margin-top:12px;padding:3px;border:2.5px solid var(--brown);border-radius:999px;background:var(--pale)}
+  .seg i{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/4);border-radius:999px;background:var(--brown);transform:translateX(calc(var(--i)*100%));transition:transform .2s ease}
+  .seg button{position:relative;border:0;background:none;padding:9px 1px;border-radius:999px;font:inherit;font-size:13.5px;font-weight:900;color:var(--brown);cursor:pointer;transition:color .2s}
   .seg button[aria-pressed=true]{color:var(--cream)}
   .seg button:focus-visible{outline:3px solid var(--sage);outline-offset:2px}
   /* language switch */
@@ -125,6 +128,8 @@
   </div>
 </div>
 
+<canvas id="snow" class="hidden" aria-hidden="true"></canvas>
+
 <div class="msg hidden" id="msg"><h2 id="msgTitle">Level 1</h2><p id="msgSub">Tap to toss</p></div>
 
 <div class="overlay" id="menu">
@@ -132,7 +137,7 @@
     <div class="title"><canvas id="titleKen" aria-hidden="true"></canvas><h1>Tappy<br><span>Bird</span></h1><canvas id="titleBird" aria-hidden="true"></canvas></div>
     <div class="modes">
       <button class="btn primary" id="playBtn"><span>Classic</span><small id="menuBest">10 levels + skill shots</small></button>
-      <button class="btn" id="infBtn"><span>Infinite Tap</span><small>3 endless levels. Every tap scores.</small></button>
+      <button class="btn" id="infBtn"><span>Infinite Tap</span><small>4 endless levels. Every tap scores.</small></button>
       <button class="btn ghost" id="scoresBtn">High scores</button>
     </div>
     <div class="howto">
@@ -261,7 +266,7 @@ const JA={
   "TAPS":"タップ",
   "Classic":"クラシック",
   "Infinite Tap":"無限タップ",
-  "3 endless levels. Every tap scores.":"3つのエンドレスレベル。タップ数がスコアに。",
+  "4 endless levels. Every tap scores.":"4つのエンドレスレベル。タップ数がスコアに。",
   "High scores":"ハイスコア",
   "How to play":"遊び方",
   "Tap · Click · Space &nbsp;|&nbsp; P pause · M mute":"タップ・クリック・スペース &nbsp;|&nbsp; P 一時停止・M 消音",
@@ -297,14 +302,18 @@ const JA={
   "Original":"オリジナル",
   "String Tunnel":"糸のトンネル",
   "Midnight Storm":"真夜中の嵐",
+  "Winter Wonderland":"冬のワンダーランド",
   "Tunnel":"トンネル",
   "Storm":"嵐",
+  "Winter":"冬",
   "INFINITE":"無限",
   "TUNNEL":"トンネル",
   "STORM":"嵐",
+  "WINTER":"冬",
   "String tangles, faster and faster":"糸の絡まりがどんどん加速",
   "A winding tunnel of tangled kendamas":"絡まったけん玉の曲がりくねったトンネル",
   "Fast, tight, swaying gaps in the rain":"雨の中、速くて狭い、揺れる隙間",
+  "Swinging ornaments, tall trees, sudden snowstorms":"揺れるオーナメントとツリー、突然の吹雪",
   "Tangled!":"絡まった！",
   "Caught in the string.":"糸に引っかかった。",
   "Dropped!":"落とした！",
@@ -576,7 +585,8 @@ function renderTanglePart(o,top){
 // ------------------------------------------------------------------ Infinite Tap levels
 // Each level has a diff(t) curve and its own leaderboard (id must match LEVELS in worker/src/index.js).
 // A level with a theme replaces the scenery: sky/fx draw in screen space, back/ground in world space, part()
-// draws half an obstacle. bob/bobF make gaps drift; kind:'tunnel' swaps the pillars for a continuous tunnel.
+// draws half an obstacle. bob/bobF make gaps drift; kind:'tunnel' swaps the pillars for a continuous tunnel,
+// kind:'winter' for swinging ornaments over trees.
 function bodyFill(g,w,h,top,col){
   g.fillStyle=col; g.beginPath(); const y=top?-10:0;
   if(g.roundRect) g.roundRect(2,y,w-4,h+10,12); else g.rect(2,y,w-4,h+10); g.fill();
@@ -804,6 +814,187 @@ const STORM={
   }
 };
 
+// ---------------- 3. Winter Wonderland: no pillars. A big ornament swings from a string of lights above, a
+// snowy tree (or a pile of presents) stands below, and every so often a snowstorm blows across the whole screen.
+// The gap is the space between the lowest point of the swing and the top of the tree, so it never closes.
+const ORN_R=27, ORN_PIVOT=-60;                    // ornament radius, and the height its string hangs from
+const XMAS={ red:'#B0433A', pine:'#41604A', pineDark:'#31493A', gold:'#E3B95B', snow:'#F4F6F1', ice:'#C6D6DB' };
+const LIGHTS=['#F0C75E','#D9574A','#8FC98A','#F4F6F1'];
+// Give a spawned obstacle its ornament and its tree/presents, as outlines around its centre line (y in world units).
+function decorate(o){
+  const R=mulberry(o.seed), len=o.gapTop-ORN_R-ORN_PIVOT, h=GY-o.gapBot;
+  o.orn={len, px:Math.min(D.swing,len*0.6), windPx:Math.min(115,len*0.8), f:D.swingF*(0.9+R()*0.2), ph:R()*Math.PI*2, col:[XMAS.red,XMAS.gold,XMAS.pine,COL.wood][(R()*4)|0]};
+  if(h<115){   // two presents with a bow on top
+    const y0=o.gapBot+11, mid=lerp(y0,GY,0.45), a=21+R()*4, b=31+R()*5, sh=(R()-.5)*10, box=(x,w,t,u)=>[x-w,t,x+w,t,x+w,u,x-w,u], cols=R()<0.5?[XMAS.red,XMAS.gold]:[XMAS.gold,XMAS.red];
+    o.gifts=[{p:box(sh,a,y0,mid),col:cols[0],rib:XMAS.snow},{p:box(0,b,mid,GY),col:XMAS.pine,rib:cols[1]}];
+    o.polys=o.gifts.map(g=>g.p); o.top=[sh,o.gapBot+7,7];
+  } else {     // tiered tree with a star on top
+    const n=clamp(Math.round(h/62),2,6), W=clamp(h*0.3,36,58), y0=o.gapBot+9, y1=GY-12, right=[];
+    for(let i=0;i<n;i++){ const y=lerp(y0,y1,(i+1)/n), w=W*(0.36+0.64*(i+1)/n); right.push([w,y]); if(i<n-1) right.push([w*0.55,y-5]); }
+    const p=[0,y0]; for(const q of right) p.push(...q); for(const q of right.slice().reverse()) p.push(-q[0],q[1]);
+    o.tiers=right.filter((_,i)=>i%2===0); o.treeTop=y0; o.polys=[p]; o.top=[0,o.gapBot+9,8];
+  }
+}
+function ornPos(o){ // -> [x from the centre line, y, string angle]
+  // px = how far it swings to each side; a snowstorm takes over with big gusts that push it downwind (left)
+  const {len,px,windPx,f,ph}=o.orn, calm=px*Math.sin(runT*f+ph), gust=windPx*(-0.28+0.72*Math.sin(runT*3+ph));
+  const a=Math.asin(lerp(calm,gust,WINTER.storm)/len); return [Math.sin(a)*len, ORN_PIVOT+Math.cos(a)*len, a];
+}
+// Trees lean downwind and shudder in a snowstorm: sideways shift per unit of height above the ground.
+const treeLean=o=>o.gifts?0:-WINTER.storm*(0.05+0.03*Math.sin(runT*4.2+o.orn.ph)+0.008*Math.sin(runT*11+o.orn.ph));
+function segDist2(x,y,x1,y1,x2,y2){ const dx=x2-x1, dy=y2-y1, u=clamp(((x-x1)*dx+(y-y1)*dy)/(dx*dx+dy*dy||1),0,1); return (x1+u*dx-x)**2+(y1+u*dy-y)**2; }
+function polyHit(p,x,y,r){ // circle against a filled outline
+  let inside=false;
+  for(let i=0,n=p.length;i<n;i+=2){ const x1=p[i],y1=p[i+1],x2=p[(i+2)%n],y2=p[(i+3)%n];
+    if(segDist2(x,y,x1,y1,x2,y2)<r*r) return true;
+    if((y1>y)!==(y2>y)&&x<(x2-x1)*(y-y1)/(y2-y1)+x1) inside=!inside; }
+  return inside;
+}
+function decoHit(o,sx,x,y,r){ // sx = screen x of the obstacle's centre line
+  x-=sx; const [ox,oy]=ornPos(o), R=ORN_R-1, [tx,ty,tr]=o.top;
+  return (x-ox)**2+(y-oy)**2<(r+R)**2 || segDist2(x,y,0,ORN_PIVOT,ox,oy)<(r+1.5)**2
+    || (x-=treeLean(o)*(GY-y), (x-tx)**2+(y-ty)**2<(r+tr-2)**2 || o.polys.some(p=>polyHit(p,x,y,r)));
+}
+function drawDeco(t,o,sx){
+  const now=performance.now()/1000, line=COL.night, dot=(x,y,r,c)=>{ t.beginPath(); t.arc(x,y,r,0,Math.PI*2); t.fillStyle=c; t.fill(); };
+  const glow=(x,y,i,r)=>{ const c=LIGHTS[i%LIGHTS.length], on=0.55+0.45*Math.sin(now*3+i*1.9); t.globalAlpha=0.28*on; dot(x,y,r*2.4,c); t.globalAlpha=1; dot(x,y,r,c); };
+  t.save(); t.translate(sx,0); t.lineJoin='round'; t.lineCap='round'; t.strokeStyle=line; t.lineWidth=1.6;
+  if(o.gifts){
+    for(const {p,col,rib} of o.gifts){ const x=p[0],y=p[1],w=p[2]-x,h=p[5]-y;
+      poly(t,p); t.fillStyle=col; t.fill(); t.fillStyle=rib; t.fillRect(x+w/2-4,y,8,h); t.fillRect(x,y+h*0.45,w,6); poly(t,p); t.stroke();
+      t.fillStyle=XMAS.snow; t.beginPath(); t.roundRect?t.roundRect(x-1,y-2,w+2,5,2.5):t.rect(x-1,y-2,w+2,5); t.fill(); }
+    const [bx,by]=o.top; t.fillStyle=XMAS.snow; for(const s of [-1,1]){ t.beginPath(); t.ellipse(bx+s*6,by-1,6.5,4,s*-0.45,0,Math.PI*2); t.fill(); t.stroke(); } dot(bx,by+1,2.6,XMAS.snow); t.stroke();
+  } else {
+    const lean=treeLean(o); t.save(); t.transform(1,0,-lean,1,lean*GY,0);
+    t.fillStyle=COL.woodDark; t.fillRect(-6,GY-14,12,16);
+    poly(t,o.polys[0]); const g=t.createLinearGradient(-50,0,50,0); g.addColorStop(0,'#527459'); g.addColorStop(1,XMAS.pineDark); t.fillStyle=g; t.fill(); t.stroke();
+    let py=o.treeTop, pw=0;
+    o.tiers.forEach(([w,y],i)=>{
+      // a drift of snow along the edge of each tier, and a sagging string of lights across it
+      t.strokeStyle=XMAS.snow; t.lineWidth=4; t.beginPath(); t.moveTo(-w+3,y-2.5); t.quadraticCurveTo(-w*0.6,y-7,-w*0.4,y-4); t.moveTo(w-3,y-2.5); t.quadraticCurveTo(w*0.62,y-8,w*0.36,y-3.5); t.stroke();
+      const my=lerp(py,y,0.62), mw=lerp(pw,w,0.6)*0.86;
+      t.strokeStyle='rgba(240,234,210,.45)'; t.lineWidth=1; t.beginPath(); t.moveTo(-mw,my-4); t.quadraticCurveTo(0,my+9,mw,my-2); t.stroke();
+      const n=2+Math.floor(mw/11); for(let k=0;k<n;k++){ const u=(k+0.5)/n; glow(lerp(-mw,mw,u),my-3+12*u*(1-u)*2,i*3+k,2.3); }
+      py=y-5; pw=w*0.55;
+    });
+    t.fillStyle='#F6D777'; t.strokeStyle='#8A6420'; t.lineWidth=1.2; t.beginPath();
+    for(let i=0;i<10;i++){ const a=-Math.PI/2+i*Math.PI/5, r=i%2?4.2:9.5; t.lineTo(Math.cos(a)*r,o.top[1]+Math.sin(a)*r); } t.closePath(); t.fill(); t.stroke();
+    t.restore();
+  }
+  // ornament on its string of lights
+  const {len,col}=o.orn, a=ornPos(o)[2], R=ORN_R;
+  t.translate(0,ORN_PIVOT); t.rotate(-a);
+  t.strokeStyle=COL.cream; t.lineWidth=2; t.beginPath(); t.moveTo(0,0); t.lineTo(0,len-R-4); t.stroke();
+  for(let y=len-R-22,i=0;y>30;y-=24,i++) glow(i%2?2:-2,y,i,3);
+  t.translate(0,len);
+  t.beginPath(); t.arc(0,0,R,0,Math.PI*2); t.fillStyle=col; t.fill();
+  t.save(); t.clip();
+  t.strokeStyle=col===XMAS.gold||col===COL.wood?XMAS.red:XMAS.gold; t.lineWidth=2.5; for(const y of [-9,9]){ t.beginPath(); t.moveTo(-R,y); t.quadraticCurveTo(0,y+7,R,y); t.stroke(); }
+  t.fillStyle=XMAS.snow; for(let x=-20;x<=20;x+=10) { t.beginPath(); t.arc(x,3.5-Math.abs(x)*0.12,2.1,0,Math.PI*2); t.fill(); }
+  const g=t.createRadialGradient(-9,-11,2,0,0,R*1.05); g.addColorStop(0,'rgba(255,255,255,.65)'); g.addColorStop(0.35,'rgba(255,255,255,0)'); g.addColorStop(1,'rgba(25,20,20,.38)'); t.fillStyle=g; t.fillRect(-R,-R,R*2,R*2);
+  t.restore();
+  t.strokeStyle=line; t.lineWidth=1.6; t.beginPath(); t.arc(0,0,R,0,Math.PI*2); t.stroke();
+  t.fillStyle='#D9B45C'; t.beginPath(); t.rect(-6,-R-5,12,7); t.fill(); t.stroke();
+  t.restore();
+}
+// Santa's sleigh and reindeer as one dark shape, about 250 units long, flying right. (0,0) is the sleigh.
+function drawSleigh(t,now){
+  const line=(w,...p)=>{ t.lineWidth=w; t.beginPath(); t.moveTo(p[0],p[1]); for(let i=2;i<p.length;i+=2) t.lineTo(p[i],p[i+1]); t.stroke(); };
+  const blob=(x,y,rx,ry,a=0)=>{ t.beginPath(); t.ellipse(x,y,rx,ry,a,0,Math.PI*2); t.fill(); };
+  t.save(); t.fillStyle=t.strokeStyle='#0C131A'; t.lineCap='round'; t.lineJoin='round';
+  // sleigh body with a high back and a curled front, on runners
+  t.beginPath(); t.moveTo(-32,-24); t.quadraticCurveTo(-26,-8,-8,-8); t.lineTo(12,-8); t.quadraticCurveTo(24,-10,24,-22); t.quadraticCurveTo(34,-6,22,4); t.quadraticCurveTo(16,9,4,9); t.lineTo(-16,9); t.quadraticCurveTo(-32,6,-32,-24); t.fill();
+  t.lineWidth=2.2; t.beginPath(); t.moveTo(-32,16); t.lineTo(24,16); t.quadraticCurveTo(38,15,36,4); t.stroke(); line(2,-16,8,-18,16); line(2,12,8,14,16);
+  blob(-19,-17,12,13,-0.2); line(4,-22,-28,-25,-33);                                  // sack
+  blob(4,-15,9.5,12); blob(6,-29,5.5,5.5); line(4,8,-19,19,-18);                       // Santa, arm out to the reins
+  t.beginPath(); t.moveTo(0,-32); t.lineTo(12,-33); t.lineTo(4,-41); t.quadraticCurveTo(-1,-42,-7,-36); t.closePath(); t.fill(); blob(-7,-35,2.3,2.3);
+  // reindeer in a line, each a beat behind the one ahead
+  for(let i=0;i<4;i++){
+    const x=70+i*40, y=-6-i*3+Math.sin(now*5-i*0.9)*2, g=Math.sin(now*9-i*1.3);
+    line(1,i?x-28:19,i?-6-(i-1)*3:-18,x+8,y-4);
+    blob(x,y,12,5.2,-0.08); line(4.5,x+9,y-2,x+15,y-11); blob(x+18,y-13,5,2.7,0.35); line(2,x-11,y-2,x-14,y-5);
+    line(1.4,x+15,y-15,x+11,y-23,x+6,y-25); line(1.4,x+12,y-20,x+15,y-25); line(1.4,x+17,y-15,x+17,y-22,x+21,y-26);
+    line(2,x+8,y+3,x+14+g*4,y+8,x+11+g*7,y+14); line(2,x+6,y+3,x+9-g*4,y+9,x+5-g*6,y+14);
+    line(2,x-8,y+3,x-11-g*4,y+8,x-16-g*6,y+13); line(2,x-6,y+3,x-7+g*4,y+9,x-11+g*6,y+14);
+  }
+  t.restore();
+}
+const WINTER={
+  string:COL.cream, sparks:[XMAS.snow,XMAS.gold,XMAS.ice], dark:true, stars:[], flakes:[],
+  storm:0, blowing:false, left:0,        // snowstorm: strength 0..1, whether it's blowing, seconds until that changes
+  santaX:null, santaIn:0,                // the sleigh's place in the sky (null = away) and seconds until its next flight
+  reset(){
+    this.stars=[]; for(let i=0;i<60;i++) this.stars.push({x:rand(0,1800),y:rand(0,GY-280),r:rand(0.6,1.6),ph:rand(0,6)});
+    this.flakes=[]; for(let i=0;i<90;i++) this.flakes.push({x:Math.random(),y:Math.random(),r:rand(0.9,2.6),v:rand(0.05,0.13),ph:rand(0,6)});
+    this.storm=0; this.blowing=false; this.left=rand(9,12);
+    this.santaX=null; this.santaIn=rand(3,6);
+  },
+  update(dt,playing){
+    for(const f of this.flakes){ f.ph+=dt; f.y+=f.v*dt*(1+this.storm*2); f.x-=dt*(0.03+Math.sin(f.ph)*0.015+this.storm*0.5); if(f.y>1.02){ f.y=-0.02; f.x=Math.random(); } f.x=wrap(f.x,1); }
+    if(playing){ this.left-=dt;
+      if(this.left<=0){ this.blowing=!this.blowing; this.left=this.blowing?rand(5,7):Math.max(8,rand(12,17)-runT/30); } }   // calmer spells shorten as the run goes on
+    else this.blowing=false;
+    this.storm=clamp(this.storm+(this.blowing?dt/1.2:-dt/1.5),0,1);
+    if(this.santaX!==null){ this.santaX+=dt*115; if(this.santaX>VW+60){ this.santaX=null; this.santaIn=rand(20,35); } }
+    else if(playing&&this.storm===0&&(this.santaIn-=dt)<=0) this.santaX=-230;
+    if(this.storm>0) BLIZZARD.update(dt);
+  },
+  sky(t){ const g=t.createLinearGradient(0,0,0,SH); g.addColorStop(0,'#1F2D3B'); g.addColorStop(0.55,'#3B5467'); g.addColorStop(1,'#7B929E'); t.fillStyle=g; t.fillRect(0,0,SW,SH); },
+  back(t,dist){
+    const now=performance.now()/1000;
+    for(const s of this.stars){ const x=wrap(s.x-dist*0.04,VW+40)-20; t.globalAlpha=0.3+0.45*Math.abs(Math.sin(now*1.1+s.ph)); t.fillStyle=XMAS.snow; t.beginPath(); t.arc(x,s.y,s.r,0,Math.PI*2); t.fill(); }
+    t.globalAlpha=1;
+    const mx=VW*0.8, my=120, mg=t.createRadialGradient(mx,my,20,mx,my,170); mg.addColorStop(0,'rgba(244,246,241,.35)'); mg.addColorStop(1,'rgba(244,246,241,0)');
+    t.fillStyle=mg; t.fillRect(mx-170,my-170,340,340); t.fillStyle='#F1EEDC'; t.beginPath(); t.arc(mx,my,32,0,Math.PI*2); t.fill();
+    if(this.santaX!==null){ const u=(this.santaX+230)/(VW+290); t.save(); t.translate(this.santaX,215-90*Math.sin(u*Math.PI*0.9)+Math.sin(now*1.6)*5); t.rotate(-0.12*Math.cos(u*Math.PI*0.9)); t.scale(0.85,0.85); drawSleigh(t,now); t.restore(); }
+    hills(dist*0.2,GY-130,44,0.004,'#506A7A');
+    // a little cabin with its lights on, now and then
+    const span=VW+700, x=wrap(900-dist*0.32,span)-150, y=GY-92;
+    t.fillStyle='#3E4A50'; t.fillRect(x,y,64,60); t.fillRect(x+44,y-34,9,20);
+    t.fillStyle='#D5E0E2'; t.beginPath(); t.moveTo(x-9,y+3); t.lineTo(x+32,y-30); t.lineTo(x+73,y+3); t.closePath(); t.fill();
+    t.fillStyle='#F2CF78'; t.fillRect(x+10,y+16,15,14); t.fillRect(x+39,y+16,15,14);
+    hills(dist*0.45+500,GY-50,28,0.007,'#6F8896');
+  },
+  part(){},
+  ground(t,dist){
+    t.fillStyle='#E6ECEA'; t.beginPath(); t.moveTo(-50,VH+200); t.lineTo(-50,GY);
+    for(let x=-50;x<=VW+50;x+=10) t.lineTo(x,GY-2+2*Math.sin((x+dist)*0.045)); t.lineTo(VW+50,VH+200); t.closePath(); t.fill();
+    t.fillStyle=XMAS.ice; for(let x=-(dist%130)-130;x<VW+150;x+=130){ t.beginPath(); t.ellipse(x+40,GY+22,30,3.5,0,0,Math.PI*2); t.ellipse(x+105,GY+44,22,3,0,0,Math.PI*2); t.fill(); }
+  },
+  fx(t){ t.fillStyle=XMAS.snow; t.globalAlpha=0.75; t.beginPath(); for(const f of this.flakes){ const x=f.x*SW, y=f.y*SH; t.moveTo(x+f.r,y); t.arc(x,y,f.r,0,Math.PI*2); } t.fill(); t.globalAlpha=1; }
+};
+// The snowstorm itself, on its own canvas above the HUD: a pale veil, drifting gusts and driving snow.
+const BLIZZARD={
+  cv:$('snow'), puff:null, gusts:[], snow:[], shown:false,
+  init(){
+    const p=this.puff=document.createElement('canvas'); p.width=p.height=128; const c=p.getContext('2d'), g=c.createRadialGradient(64,64,0,64,64,64);
+    g.addColorStop(0,'rgba(240,245,246,1)'); g.addColorStop(0.5,'rgba(240,245,246,.45)'); g.addColorStop(1,'rgba(240,245,246,0)'); c.fillStyle=g; c.fillRect(0,0,128,128);
+    for(let i=0;i<7;i++) this.gusts.push({x:Math.random(),y:(i+Math.random())/7,w:rand(0.9,1.5),h:rand(0.22,0.38),v:rand(260,520)});
+    for(let i=0;i<340;i++){ const z=i%13===0?2:i%3===0?1:0; this.snow.push({x:Math.random(),y:Math.random(),z,r:rand(5,9),vx:[620,820,1100][z]*rand(0.85,1.15),vy:rand(130,300)}); }
+  },
+  update(dt){
+    if(!this.puff) this.init();
+    for(const g of this.gusts) g.x=wrap(g.x-g.v*dt/Math.max(SW,500),1);
+    for(const f of this.snow){ f.x=wrap(f.x-f.vx*dt/SW,1); f.y=wrap(f.y+f.vy*dt/SH,1); }
+  },
+  draw(k){ // k = strength; 0 hides it
+    const on=k>0&&!!this.puff; if(on!==this.shown){ this.shown=on; this.cv.classList.toggle('hidden',!on); }
+    if(!on) return;
+    if(this.cv.width!==SW||this.cv.height!==SH){ this.cv.width=SW; this.cv.height=SH; }   // 1x is plenty for soft snow
+    const c=this.cv.getContext('2d'); c.globalAlpha=1; c.clearRect(0,0,SW,SH);
+    c.fillStyle=`rgba(226,234,237,${0.39*k})`; c.fillRect(0,0,SW,SH);
+    c.globalAlpha=0.47*k; const base=Math.max(SW,500);
+    for(const g of this.gusts){ const w=g.w*base, h=g.h*SH*1.3; c.drawImage(this.puff,g.x*(SW+w)-w,g.y*SH-h/2,w,h); }
+    const n=this.snow.length*clamp(SW*SH/600000,0.45,1)*k;
+    c.strokeStyle='#FFFFFF'; c.lineCap='round';
+    for(let z=0;z<2;z++){ c.globalAlpha=[0.8,0.85][z]*k; c.lineWidth=[2.4,4.4][z]; c.beginPath();
+      for(let i=0;i<n;i++){ const f=this.snow[i]; if(f.z!==z) continue; const x=f.x*(SW+60)-30, y=f.y*(SH+40)-20, l=0.018; c.moveTo(x,y); c.lineTo(x+f.vx*l,y-f.vy*l); } c.stroke(); }
+    c.globalAlpha=0.8*k;   // big out-of-focus flakes close to the camera
+    for(let i=0;i<n;i++){ const f=this.snow[i]; if(f.z===2) c.drawImage(this.puff,f.x*(SW+120)-90,f.y*(SH+60)-30,f.r*7,f.r*5); }
+    c.globalAlpha=1;
+  }
+};
+
 const INF_LEVELS=[
   { id:'infinite', name:'Original', tab:'Original', short:'INFINITE', theme:null, blurb:'String tangles, faster and faster', diff:t=>diffInf(t) },
   // tunnel: gap = tunnel height, spacing = distance between bends, shift = how far the centre can move per bend
@@ -818,8 +1009,23 @@ const INF_LEVELS=[
     blurb:'Fast, tight, swaying gaps in the rain',
     diff(t){ const i=t/this.step, o=Math.min(i,10); return {
       speed:Math.min(255+12*i,560), gap:Math.max(138,205-6*i), spacing:Math.max(210,300-7*i), shift:Math.min(330,150+14*i),
-      grav:2050+o*10, jump:500+o*2, maxFall:900, spin:8.4+0.25*i, bob:Math.min(90,50+5*i), bobF:Math.min(2.6,1.8+0.08*i) }; } }
+      grav:2050+o*10, jump:500+o*2, maxFall:900, spin:8.4+0.25*i, bob:Math.min(90,50+5*i), bobF:Math.min(2.6,1.8+0.08*i) }; } },
+  // winter: gap = lowest point of the ornament to the top of the tree; swing = how far it swings to each side
+  { id:'winter', name:'Winter Wonderland', tab:'Winter', short:'WINTER', theme:WINTER, step:15, kind:'winter',
+    blurb:'Swinging ornaments, tall trees, sudden snowstorms',
+    diff(t){ const i=t/this.step; return {
+      speed:Math.min(224+10*i,500), gap:Math.max(142,205-5*i), spacing:Math.max(265,330-6*i), shift:Math.min(270,138+11*i),
+      grav:1950, jump:485, maxFall:860, spin:7.8+0.2*Math.min(i,14), swing:Math.min(80,52+3.5*i), swingF:Math.min(2.7,1.85+0.07*i) }; } }
 ];
+// howling wind for the winter level: level 0..1 follows the snowstorm, 0 stops it
+SFX.wind=function(level){
+  const w=this._wind;
+  if(level<=0){ if(w){ this._wind=null; const t=this.ac.currentTime; w.g.gain.setTargetAtTime(0,t,0.08); w.n.stop(t+0.5); } return; }
+  if(!this.ac) return; const a=this.ac,t=a.currentTime;
+  if(!w){ const n=a.createBufferSource(), f=a.createBiquadFilter(), g=a.createGain(); n.buffer=this.noise; n.loop=true; n.playbackRate.value=0.6;
+    f.type='bandpass'; f.Q.value=2.2; g.gain.value=0; n.connect(f).connect(g).connect(this.master); n.start(); this._wind={n,f,g}; }
+  const {f,g}=this._wind; g.gain.setTargetAtTime(0.21*level,t,0.1); f.frequency.setTargetAtTime(520+260*Math.sin(t*1.7)+120*Math.sin(t*4.1),t,0.1);
+};
 // thunder rumble for the storm level
 SFX.thunder=function(){ if(!this.ac) return; const a=this.ac,t=a.currentTime;
   for(let k=0;k<3;k++){ const n=a.createBufferSource(); n.buffer=this.noise; n.playbackRate.value=0.5;
@@ -879,6 +1085,7 @@ function spawnInfinite(){
     const amp=D.bob||0;
     lastGy=clamp(lastGy+rand(-D.shift,D.shift),60+D.gap/2+amp,GY-50-D.gap/2-amp);
     obstacles.push({x:nextObsX,w:56,gapTop:lastGy-D.gap/2,gapBot:lastGy+D.gap/2,amp,f:D.bobF||0,ph:rand(0,Math.PI*2),seed:(Math.random()*1e9)|0,img:null});
+    if(inf.kind==='winter') decorate(obstacles[obstacles.length-1]);
     nextObsX+=D.spacing*rand(0.92,1.08);
   }
   if(obstacles.length&&obstacles[0].x<dist-PX-300) obstacles=obstacles.filter(o=>o.x>=dist-PX-300);
@@ -967,7 +1174,7 @@ function bestText(){ return tr('Best: Level {n}',best)+(best>=LEVELS&&store.get(
 function toggleMute(){ SFX.setMuted(!SFX.muted); syncMute(); }
 function syncMute(){ $('sndOn').classList.toggle('hidden',SFX.muted); $('sndOff').classList.toggle('hidden',!SFX.muted); $('pauseMuteBtn').textContent=tr(SFX.muted?'Sound: Off':'Sound: On'); }
 function canPause(){ return ['ready','play','toPov','pov'].includes(state); }
-function togglePause(){ if(!canPause()) return; paused=!paused;
+function togglePause(){ if(!canPause()) return; paused=!paused; if(paused) SFX.wind(0);
   if(paused){ $('pauseBest').textContent=mode==='infinite'?tr('Best: {n} taps',infBest()):bestText(); $('restartBtn').textContent=tr(mode==='infinite'?'Restart':'Restart from Level 1'); show('pauseMenu'); }
   else hide('pauseMenu'); }
 function menuText(){ $('menuBest').textContent=tr('10 levels + skill shots · best L{n}',best); }
@@ -1147,7 +1354,9 @@ function checkHit(){
   circles.push([P.tx,P.ty,TAMA_R*0.88]);
   if(tun){ if(circles.some(c=>tunHit(...c))){ die('tangle'); return true; } return false; }
   for(const o of obstacles){
-    const sx=o.x-dist+PX; if(sx>PX+80||sx+o.w<PX-80) continue;
+    const sx=o.x-dist+PX;
+    if(o.orn){ const cx=sx+o.w/2; if(Math.abs(cx-PX)<220&&circles.some(c=>decoHit(o,cx,...c))){ die('tangle'); return true; } continue; }
+    if(sx>PX+80||sx+o.w<PX-80) continue;
     const dy=gapDy(o), x0=sx+5, x1=sx+o.w-5, topY=o.gapTop+dy-3, botY=o.gapBot+dy+3;
     for(const [cx,cy,r] of circles){
       if(circRect(cx,cy,r,x0,-100,x1,topY)||circRect(cx,cy,r,x0,botY,x1,GY+50)){ die('tangle'); return true; }
@@ -1187,7 +1396,9 @@ function drawSide(zoom=1){
   if(tun) drawTunnel(t);
   // obstacles
   for(const o of obstacles){
-    const x=o.x-dist+PX; if(x>VW/zoom+80||x+o.w<-80) { if(x+o.w<-200) o.img=null; continue; }
+    const x=o.x-dist+PX;
+    if(o.orn){ if(x<VW+130&&x>-190) drawDeco(t,o,x+o.w/2); continue; }
+    if(x>VW/zoom+80||x+o.w<-80) { if(x+o.w<-200) o.img=null; continue; }
     if(!o.img){ const part=th?renderThemePart:renderTanglePart; o.img=[part(o,true),part(o,false)]; }
     const dy=gapDy(o);
     for(const p of o.img) t.drawImage(p.cnv,x+p.x,p.y+dy,p.w,(p.cnv.height/(K*DPR)));
@@ -1618,6 +1829,7 @@ function render(){
     ctx.setTransform(DPR,0,0,DPR,0,0); const lb=SH*0.075*u; ctx.fillStyle=COL.night; ctx.fillRect(0,0,SW,lb); ctx.fillRect(0,SH-lb,SW,lb);
     if(timer>0.62){ ctx.fillStyle=COL.white; ctx.globalAlpha=clamp((timer-0.62)/0.23,0,1); ctx.fillRect(0,0,SW,SH); ctx.globalAlpha=1; } }
   else drawSide(1);
+  const storm=theme()===WINTER?WINTER.storm:0; BLIZZARD.draw(storm); SFX.wind(paused?0:storm);
   if(state==='menu'){ drawTitleKen(performance.now()); drawTitleBird(performance.now()); }
   if(flash>0){ ctx.setTransform(DPR,0,0,DPR,0,0); ctx.fillStyle=COL.white; ctx.globalAlpha=Math.min(1,flash); ctx.fillRect(0,0,SW,SH); ctx.globalAlpha=1; }
 }
@@ -1630,7 +1842,8 @@ requestAnimationFrame(frame);
 
 // small debug/test hook (harmless in play)
 window.__tb={get state(){return state;},get level(){return level;},set level(v){level=v;},get pov(){return pov;},get P(){return P;},
-  startLevel, enterPov:()=>{hide('menu'); enterPov();}, skipToFinish:()=>{dist=finishX-30; obstacles=[];}, tap:onTap, set hold(v){hold=v;}};
+  startLevel, enterPov:()=>{hide('menu'); enterPov();}, skipToFinish:()=>{dist=finishX-30; obstacles=[];}, tap:onTap, set hold(v){hold=v;},
+  get obstacles(){return obstacles;}, get dist(){return dist;}, get D(){return D;}, get PX(){return PX;}, winter:WINTER, ornPos, step:update};
 })();
 </script>
 </body>

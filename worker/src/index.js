@@ -13,7 +13,7 @@ import { checkName } from "./names.js";
 
 // Each Infinite Tap level has its own board. "infinite" is the original, and the default for older clients.
 const DEFAULT_LEVEL = "infinite";
-const LEVELS = [DEFAULT_LEVEL, "tunnel", "storm"];
+const LEVELS = [DEFAULT_LEVEL, "tunnel", "storm", "winter"];
 const TOP_N = 20;
 const KEEP_ROWS = 500;                    // prune each level's scores beyond this many rows
 const SESSION_MAX_AGE = 3 * 3600e3;       // a run must be submitted within 3 h of starting
@@ -272,7 +272,7 @@ button.del{background:#e9c4b8}#msg{min-height:1.5em;font-weight:700}
   async function loadPlays() {
     const { ok, j } = await api("/api/admin/plays");
     if (!ok) { document.getElementById("playmsg").textContent = j.error || "Couldn't load game counts."; return; }
-    const label = { infinite: "Original", tunnel: "String Tunnel", storm: "Storm" };
+    const label = { infinite: "Original", tunnel: "String Tunnel", storm: "Storm", winter: "Winter" };
     const days = new Map(), total = {};
     for (const p of j.plays) {
       if (!days.has(p.day)) days.set(p.day, {});
